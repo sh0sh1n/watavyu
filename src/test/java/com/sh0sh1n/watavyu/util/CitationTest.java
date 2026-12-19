@@ -16,19 +16,20 @@ public class CitationTest {
         repository-code: "https://github.com/sh0sh1n/watavyu"
         """;
 
-    /** The bundled CITATION.cff, which GitHub's "Cite this repository" also reads. */
+    /** The bundled CITATION.cff, which GitHub's "Cite this repository" also reads, dated by the release it names. */
     @Test
     public void bundledCitation() {
         Citation citation = Citation.load();
         assertEquals(citation.getMessage(), "If you use Watavyu in your research, please cite it as below.");
         assertEquals(citation.apa("1.2.3"),
-            "The Watavyu Contributors. (n.d.). Watavyu (Version 1.2.3) [Computer software]. "
+            "The Watavyu Contributors. (2026). Watavyu (Version 1.2.3) [Computer software]. "
                 + "https://github.com/sh0sh1n/watavyu");
         assertEquals(citation.bibtex("1.2.3"),
             """
             @software{watavyu,
               author = {{The Watavyu Contributors}},
               title = {Watavyu},
+              year = {2026},
               version = {1.2.3},
               url = {https://github.com/sh0sh1n/watavyu}
             }\
