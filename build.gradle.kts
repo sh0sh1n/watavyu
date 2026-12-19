@@ -17,7 +17,7 @@ plugins {
 }
 
 group = "com.sh0sh1n"
-version = "0.0.1"
+version = "0.0.2-SNAPSHOT"
 
 // OpenJFX Media is the video backend. This fork targets Apple Silicon macOS only:
 // the patched native library in third_party/openjfx-media-avf is arm64.
