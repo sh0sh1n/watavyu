@@ -70,7 +70,7 @@ caffeinate -u -d ./gradlew playbackBenchmark -Pmedia=/path/to/video.mp4 [-Pseeks
 - Every test task loads Mockito 5 (`mockito-core` 5.24.0) as a `-javaagent` from the `mockitoAgent` configuration. Mockito 5 mocks through an inline agent; JDK 21+ warns when an agent attaches itself at runtime, and future JDKs will refuse it, so it is loaded at JVM start as Mockito documents.
 - Gradle outputs are under `build/`; local Gradle caches are under `.gradle/`. Both are ignored by Git. JavaFX extracts its native libraries to `~/.openjfx/cache/27+30/aarch64` and replaces them there whenever the jar's copy differs.
 
-The Gradle project version is currently `0.1.0-SNAPSHOT`. The window title (`Application.title` in `Watavyu.properties`) is `Watavyu`.
+The Gradle project version is currently `0.0.1`, the first beta. The window title (`Application.title` in `Watavyu.properties`) is `Watavyu`.
 
 ## Lint
 
@@ -293,6 +293,13 @@ One-time setup on the Mac that makes releases, by the account holder of sh0sh1n 
 1. Create the certificate: Xcode › Settings › Accounts, select the sh0sh1n LLC team, Manage Certificates, `+`, Developer ID Application. It goes into the login keychain; `security find-identity -v -p codesigning` then lists `Developer ID Application: sh0sh1n LLC (<team ID>)`. Back up its private key (Keychain Access › export as `.p12`): another Mac cannot sign as sh0sh1n LLC without it.
 2. Name it for the build, outside the repository: put `signingIdentity=Developer ID Application: sh0sh1n LLC (<team ID>)` in `~/.gradle/gradle.properties`, or pass `SIGNING_IDENTITY="..."` to `make`.
 3. Store notary credentials in the keychain, under the profile name the build uses: create an app-specific password at account.apple.com › Sign-In and Security, then run `xcrun notarytool store-credentials watavyu-notary --apple-id <Apple ID> --team-id <team ID>`, which asks for it. (`-PnotaryProfile` names another profile.)
+
+Publishing a beta, from a clean `main` whose `version` in `build.gradle.kts` is the release's (no `-SNAPSHOT`), with `CITATION.cff`'s `version` and `date-released` to match:
+
+1. Tag it: `git tag v<version> && git push origin v<version>`.
+2. `make release`, with the display awake and the screen unlocked, as `distCheck` shows a window.
+3. `gh release create v<version> build/dist/Watavyu-<version>.dmg --prerelease --verify-tag --title "Watavyu <version> (beta)"`. GitHub attaches the tagged source, as the GPL asks.
+4. Set `version` to the next `-SNAPSHOT`, so builds after the release do not carry its number.
 
 No password, key or certificate is in the repository or the build files. The app makes no network connections of its own: notarization happens when a release is built, and Gatekeeper's checks are macOS's.
 
