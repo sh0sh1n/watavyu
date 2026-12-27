@@ -77,6 +77,8 @@ public class MediaConverterTest {
             {"late-vfr.webm", "hvc1", "320,240"},
             {"av1.mkv", "hvc1", "320,240"},
             {"deep.mkv", "hvc1", "320,240"},
+            {"av1.mp4", "hvc1", "320,240"},
+            {"fragmented.mp4", "avc1", "64,48"},
         };
     }
 

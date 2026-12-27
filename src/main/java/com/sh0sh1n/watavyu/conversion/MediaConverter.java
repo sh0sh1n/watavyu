@@ -8,7 +8,6 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.Semaphore;
-import java.util.function.IntConsumer;
 
 /**
  * Makes media the player cannot play into copies it can, each made once and kept in the {@link ConversionCache}. The
@@ -36,10 +35,10 @@ public final class MediaConverter {
      * for a long recording; interrupting the thread stops it and leaves nothing behind.
      *
      * @param original the media file
-     * @param progress told how much of the copy is made, from 0 to 100, on another thread
+     * @param listener told how it goes, if a copy has to be made
      * @throws ConversionException if the file cannot be read or converted
      */
-    public File playableCopy(final File original, final IntConsumer progress)
+    public File playableCopy(final File original, final ConversionListener listener)
             throws ConversionException, InterruptedException {
         File made = cache.find(original);
         if (made != null) {
@@ -49,12 +48,15 @@ public final class MediaConverter {
         if (info.video() == null && info.audio() == null) {
             throw new ConversionException(original, "it has no video or sound.");
         }
-        progress.accept(0);
+        if (info.durationMillis() > 0) {
+            listener.inspected(info.durationMillis());
+        }
+        listener.progressed(0);
         TURN.acquire();
         try {
             // Another clip of the same file may have had its turn first.
             made = cache.find(original);
-            return made != null ? made : make(original, info, progress);
+            return made != null ? made : make(original, info, listener);
         } catch (IOException e) {
             throw new ConversionException(original, "its converted copy could not be written (" + e.getMessage() + ").",
                 e);
@@ -63,7 +65,7 @@ public final class MediaConverter {
         }
     }
 
-    private File make(final File original, final MediaInfo info, final IntConsumer progress)
+    private File make(final File original, final MediaInfo info, final ConversionListener listener)
             throws IOException, ConversionException, InterruptedException {
         // Named before it is read, so a file changed meanwhile does not pass for the one converted.
         Path copy = cache.copyOf(original);
@@ -77,7 +79,7 @@ public final class MediaConverter {
             long start = System.nanoTime();
             Ffmpeg.convert(original, Recipe.options(info), unfinished, millis -> {
                 if (info.durationMillis() > 0) {
-                    progress.accept((int) Math.max(0, Math.min(100, millis * 100 / info.durationMillis())));
+                    listener.progressed((int) Math.max(0, Math.min(100, millis * 100 / info.durationMillis())));
                 }
             });
             logger.info("Converted " + original + " in " + (System.nanoTime() - start) / 1_000_000 + " ms to " + copy);

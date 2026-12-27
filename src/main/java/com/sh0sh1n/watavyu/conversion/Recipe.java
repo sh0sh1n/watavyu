@@ -54,10 +54,8 @@ final class Recipe {
             } else {
                 options.addAll(encodeVideo(video));
             }
-            if (!copiesVideo(info) || video.codec().equals("hevc")) {
-                // The one of HEVC's two tags that the player shows.
-                options.addAll(List.of("-tag:v", "hvc1"));
-            }
+            // The one of each codec's two tags that the player shows.
+            options.addAll(List.of("-tag:v", copiesVideo(info) && video.codec().equals("h264") ? "avc1" : "hvc1"));
         }
         if (info.audio() != null) {
             options.addAll(List.of("-map", "0:" + info.audio().index()));

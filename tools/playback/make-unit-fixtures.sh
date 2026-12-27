@@ -39,6 +39,10 @@ ffmpeg -v error -y -i "$out/cfr-bframes.mp4" -c copy "${bare[@]}" "$out/h264.mkv
 ffmpeg -v error -y -i "$out/cfr-bframes.mp4" -c copy "${bare[@]}" "$out/h264.ts"
 ffmpeg -v error -y "${moving[@]}" "${tone[@]}" -t 0.4 -c:v mpeg4 -bf 2 -q:v 12 -c:a libmp3lame -b:a 64k \
     "${bare[@]}" "$out/mpeg4.avi"
+# A codec the player opens and does not show, and an MP4 in fragments, whose frames are not listed in one place.
+ffmpeg -v error -y -i "$out/av1.mkv" -c copy "${bare[@]}" "$out/av1.mp4"
+ffmpeg -v error -y -i "$out/cfr-bframes.mp4" -c copy -movflags +frag_keyframe+empty_moov+default_base_moof \
+    "${bare[@]}" "$out/fragmented.mp4"
 # Interlaced, its pixels 10:11 as an NTSC camcorder's are.
 ffmpeg -v error -y -f lavfi -i "testsrc2=size=352x240:rate=30000/1001" "${tone[@]}" -t 0.4 -vf "setfield=tff,setsar=10/11" \
     -c:v mpeg2video -flags:v +ildct+ilme -q:v 12 -c:a mp2 -b:a 64k "${bare[@]}" -flags:v +ildct+ilme+bitexact "$out/interlaced.mpg"

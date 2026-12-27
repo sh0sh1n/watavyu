@@ -54,7 +54,7 @@ public class ProjectControllerDocumentTest {
             call.<Consumer<StreamViewer>>getArgument(2).accept(player);
             call.<Consumer<StreamViewer>>getArgument(3).accept(player);
             return null;
-        }).when(videoController).openStream(any(), any(), any(), any(), any());
+        }).when(videoController).openStream(any(), any(), any(), any(), any(), any());
 
         MediaPlayers players = new MediaPlayers(dataStore, videoController,
             column -> mock(MediaPlayers.ColumnWindow.class), Runnable::run);

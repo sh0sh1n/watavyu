@@ -87,9 +87,9 @@ public final class ConversionCache {
         return folder.toFile().getUsableSpace();
     }
 
-    /** Deletes the copies not opened for 90 days, and what conversions cut short left behind. */
-    public void removeUnused() {
-        removeUnused(Instant.now());
+    /** Deletes the copies not opened for 90 days, and what conversions cut short left behind, in the background. */
+    public void removeUnusedInBackground() {
+        Thread.ofVirtual().name("clear-conversion-cache").start(() -> removeUnused(Instant.now()));
     }
 
     void removeUnused(final Instant now) {

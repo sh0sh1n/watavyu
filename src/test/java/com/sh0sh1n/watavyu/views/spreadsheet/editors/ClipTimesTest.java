@@ -111,16 +111,16 @@ public class ClipTimesTest {
      */
     @Test
     public void aClipShowsItsFileFrameRateAndWhatThePlayerFound() {
-        assertEquals(CellValuesView.clipLabel(CAM, ClipFile.FOUND), "cam.mp4 \u00b7 30 fps");
-        assertEquals(CellValuesView.clipLabel(MediaClip.of("/study/cam.mp4"), ClipFile.FOUND), "cam.mp4");
+        assertEquals(CellValuesView.clipLabel(CAM, ClipFile.FOUND, 0), "cam.mp4 \u00b7 30 fps");
+        assertEquals(CellValuesView.clipLabel(MediaClip.of("/study/cam.mp4"), ClipFile.FOUND, 0), "cam.mp4");
         assertEquals(CellValuesView.clipLabel(MediaClip.of("/study/cam.mp4").withDetails(60_000, 23.976023976, 1920,
-            1080), ClipFile.FOUND), "cam.mp4 \u00b7 23.976 fps");
-        assertEquals(CellValuesView.clipLabel(CAM, ClipFile.MISSING), "cam.mp4 \u00b7 30 fps (missing)");
-        assertEquals(CellValuesView.clipLabel(MediaClip.of("/study/cam.mp4"), ClipFile.FAILED),
+            1080), ClipFile.FOUND, 0), "cam.mp4 \u00b7 23.976 fps");
+        assertEquals(CellValuesView.clipLabel(CAM, ClipFile.MISSING, 0), "cam.mp4 \u00b7 30 fps (missing)");
+        assertEquals(CellValuesView.clipLabel(MediaClip.of("/study/cam.mp4"), ClipFile.FAILED, 0),
             "cam.mp4 (could not open)");
         // Audio has no frame rate.
         assertEquals(CellValuesView.clipLabel(MediaClip.of("/study/cam.mp4").withDetails(60_000, 0, 0, 0),
-            ClipFile.FOUND), "cam.mp4");
+            ClipFile.FOUND, 0), "cam.mp4");
     }
 
     /** The cell's text follows what the player finds, and does not look for the file itself. */

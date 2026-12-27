@@ -16,6 +16,7 @@ package com.sh0sh1n.watavyu;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
+import com.sh0sh1n.watavyu.conversion.ConversionCache;
 import com.sh0sh1n.watavyu.util.MacOS;
 import com.sh0sh1n.watavyu.util.Resources;
 import com.sh0sh1n.watavyu.util.Settings;
@@ -184,6 +185,7 @@ public final class Watavyu {
     private void start(final String[] args) {
         AppIcon.install();
         MacOS.turnOffPressAndHoldInBackground();
+        ConversionCache.ofUser().removeUnusedInBackground();
         SpreadsheetTheme.installLookAndFeel();
         mainFrame = new JFrame();
         SpreadsheetTheme.setMonospacedValues(Settings.get().isMonospacedValues());

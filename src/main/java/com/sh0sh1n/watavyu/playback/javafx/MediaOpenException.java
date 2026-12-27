@@ -17,7 +17,6 @@ package com.sh0sh1n.watavyu.playback.javafx;
 import javafx.scene.media.MediaException;
 
 import java.io.File;
-import java.util.Locale;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 
@@ -25,9 +24,6 @@ import java.util.concurrent.TimeoutException;
  * A video could not be opened. The message is written for the person who chose the file.
  */
 public final class MediaOpenException extends RuntimeException {
-
-    static final String SUPPORTED_FORMAT =
-            "Watavyu plays MP4 and QuickTime files (.mp4, .m4v or .mov) with H.264 or HEVC video and AAC audio.";
 
     MediaOpenException(final String message, final Throwable cause) {
         super(message, cause);
@@ -45,27 +41,12 @@ public final class MediaOpenException extends RuntimeException {
     static MediaOpenException forMediaError(final String name, final MediaException.Type type, final String detail,
                                             final Throwable cause) {
         return switch (type) {
-            case MEDIA_UNSUPPORTED, UNKNOWN -> unsupported(name, cause);
+            case MEDIA_UNSUPPORTED, UNKNOWN -> new MediaOpenException(
+                    "Cannot open " + name + ": its video or sound is in a format the player does not support.", cause);
             case MEDIA_CORRUPTED, MEDIA_INACCESSIBLE, MEDIA_UNAVAILABLE -> new MediaOpenException(
                     "Cannot open " + name + ": the file could not be read (" + detail + ").", cause);
             default -> new MediaOpenException("Cannot open " + name + ": " + detail, cause);
         };
-    }
-
-    private static MediaOpenException unsupported(final String name, final Throwable cause) {
-        String lower = name.toLowerCase(Locale.ROOT);
-        if (!lower.endsWith(".mp4") && !lower.endsWith(".m4v") && !lower.endsWith(".mov")) {
-            return new MediaOpenException("Cannot open " + name + ": this file type is not supported.\n\n"
-                    + SUPPORTED_FORMAT, cause);
-        }
-        return new MediaOpenException("Cannot open " + name + ": the video or audio codec is not supported.\n\n"
-                + SUPPORTED_FORMAT, cause);
-    }
-
-    /** Returns an exception for a video in a codec the player opens without showing its picture. */
-    static MediaOpenException codecNotShown(final File file, final String code) {
-        return new MediaOpenException("Cannot open " + file.getName() + ": its video is in a format Watavyu cannot show ("
-                + VideoCodecs.name(code) + ").\n\n" + SUPPORTED_FORMAT, null);
     }
 
     static MediaOpenException timedOut(final File file, final long seconds, final TimeoutException cause) {

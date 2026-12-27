@@ -33,9 +33,7 @@ Updated 2026-11-08. Re-measure with the commands in [BUILDING.md › Analysis Re
 
 ## Features
 
-**F18. More video formats.** ready, high priority (owner). Convert what the player cannot play, as AGENTS.md › Decisions (2026-12-27) sets out. Playing `.mov`, turning phone videos upright and refusing codecs that show no picture are done (`PlayableName`, `VideoCodecs`), and ffmpeg is in the app (BUILDING.md › The Bundled ffmpeg), which took the disk image from 36 to 45 MB. The converter works and is tested (BUILDING.md › Conversion), but nothing calls it yet. Left, a pull request each:
-- In the app: a converting state beside `Cell.ClipFile`, with the clip's length known from the start; a wider chooser and drop (`JavaFxVideoPlugin.MEDIA_EXTENSIONS`); cancelling when the clip or tab goes; clear failures.
-- To check: HDR colour in phone videos, interlaced camcorder video, and sound, as only pictures have been checked.
+**F18. Media formats left to check by hand.** ready, high priority (owner). Watavyu converts what its player cannot play (BUILDING.md › Conversion), tested on small made files. Try real recordings: a phone's, for HDR colour and which way up it is; an interlaced camcorder's; DivX or Xvid, whose frames come one late if it has B-frames; and sound in each, as tests check only its codec.
 
 **F12. Edit history in the controls drawer.** ready, medium priority (owner). Below the controls, a list of the edits that can be undone and redone, newest first, from the spreadsheet's undo history (`SpreadsheetUndoManager`; each edit has a presentation name, and `SpreadSheetEdit.toString` already formats one with its time). Hiding the drawer hides both, so the space can be reclaimed with one toggle. Datavyu's separate Undo History window was removed in the cleanup; this replaces it.
 

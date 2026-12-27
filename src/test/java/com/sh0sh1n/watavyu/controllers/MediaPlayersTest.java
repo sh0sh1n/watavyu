@@ -1,7 +1,6 @@
 package com.sh0sh1n.watavyu.controllers;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -14,6 +13,7 @@ import static org.testng.Assert.assertNull;
 import static org.testng.Assert.assertSame;
 import static org.testng.Assert.assertTrue;
 
+import com.sh0sh1n.watavyu.conversion.ConversionListener;
 import com.sh0sh1n.watavyu.models.Identifier;
 import com.sh0sh1n.watavyu.models.Cell;
 import com.sh0sh1n.watavyu.models.Cell.ClipFile;
@@ -24,6 +24,7 @@ import com.sh0sh1n.watavyu.models.Column;
 import com.sh0sh1n.watavyu.models.Project;
 import com.sh0sh1n.watavyu.playback.StreamViewer;
 import com.sh0sh1n.watavyu.util.ClockTimer;
+import com.sh0sh1n.watavyu.views.spreadsheet.editors.CellValuesView;
 import com.sh0sh1n.watavyu.views.VideoController;
 import org.mockito.invocation.InvocationOnMock;
 import org.testng.annotations.BeforeMethod;
@@ -126,7 +127,7 @@ public class MediaPlayersTest {
             call.<Consumer<StreamViewer>>getArgument(3).accept(player);
             opened.add(player);
             return null;
-        }).when(videoController).openStream(any(), any(), any(), any(), any());
+        }).when(videoController).openStream(any(), any(), any(), any(), any(), any());
         windows = new HashMap<>();
         players = new MediaPlayers(dataStore, videoController, column -> {
             FakeWindow window = new FakeWindow();
@@ -355,8 +356,7 @@ public class MediaPlayersTest {
 
         players.openAll();
 
-        verify(videoController, never()).openStream(any(), any(), any(), any(), any());
-        verify(videoController, never()).openStream(any(), eq(null), any(), any());
+        verify(videoController, never()).openStream(any(), any(), any(), any(), any(), any());
     }
 
     private Cell addClip(final Column column, final long onset, final String name) throws Exception {
@@ -682,7 +682,7 @@ public class MediaPlayersTest {
             call.<Consumer<StreamViewer>>getArgument(3).accept(player);
             opened.add(player);
             return null;
-        }).when(videoController).openStream(any(), any(), any(), any(), any());
+        }).when(videoController).openStream(any(), any(), any(), any(), any(), any());
 
         Column media = players.addMedia(new File(file("voice.m4a")));
 
@@ -771,7 +771,7 @@ public class MediaPlayersTest {
                 opened.add(player);
             });
             return null;
-        }).when(videoController).openStream(any(), any(), any(), any(), any());
+        }).when(videoController).openStream(any(), any(), any(), any(), any(), any());
         Column media = dataStore.createMediaColumn("media_1");
         Cell clip = addClip(media, 0, "a.mp4");
 
@@ -782,5 +782,46 @@ public class MediaPlayersTest {
         assertEquals(opened.size(), 2);
         verify(videoController).shutdown(opened.get(0).getIdentifier(), false);
         assertSame(players.getPlayer(clip), opened.get(1));
+    }
+
+    /** A clip being converted says how far it is and has its length already, and becomes a usual one once it opens. */
+    @Test
+    public void aConvertingClipShowsItsProgressAndLength() throws Exception {
+        pending = new ArrayList<>();
+        Cell clip = addClip(dataStore.createMediaColumn("media_1"), 5_000, "a.avi");
+        ConversionListener conversion = pending.get(0).getArgument(5);
+
+        conversion.inspected(9_900);
+        conversion.progressed(42);
+        assertEquals(clip.getOffset(), 14_900L);
+        assertEquals(CellValuesView.textOf(clip), "a.avi (converting 42%)");
+
+        StreamViewer player = player(pending.get(0).getArgument(0), pending.get(0).getArgument(1));
+        pending.get(0).<Consumer<StreamViewer>>getArgument(3).accept(player);
+        assertEquals(clip.getClipFile(), ClipFile.FOUND);
+        assertEquals(clip.getOffset(), 15_000L, "what the player says of the copy wins");
+    }
+
+    /** Deleting a clip, or closing its tab, stops its conversion; what it still says is not heard. */
+    @Test
+    public void aClipThatGoesStopsItsConversion() throws Exception {
+        List<String> cancelled = new ArrayList<>();
+        List<ConversionListener> conversions = new ArrayList<>();
+        doAnswer(call -> {
+            conversions.add(call.getArgument(5));
+            File media = call.getArgument(1);
+            return (Runnable) () -> cancelled.add(media.getName());
+        }).when(videoController).openStream(any(), any(), any(), any(), any(), any());
+        Column media = dataStore.createMediaColumn("media_1");
+        Cell first = addClip(media, 0, "a.avi");
+        addClip(media, 5_000, "b.avi");
+
+        media.removeCell(first);
+        assertEquals(cancelled, List.of("a.avi"));
+        conversions.get(0).progressed(50);
+        assertEquals(first.getClipFile(), ClipFile.FOUND);
+
+        players.close();
+        assertEquals(cancelled, List.of("a.avi", "b.avi"));
     }
 }

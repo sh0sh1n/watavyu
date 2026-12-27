@@ -28,20 +28,34 @@ import java.io.File;
 import java.io.IOException;
 import java.util.Locale;
 import java.util.List;
+import java.util.stream.Stream;
 import java.util.concurrent.ExecutionException;
 
 /**
- * Video playback through OpenJFX Media, the only video player. Accepts MP4 and QuickTime video in the codecs it shows
- * ({@link VideoCodecs}), and audio.
+ * Video playback through OpenJFX Media, the only video player. It plays MP4 and QuickTime video in the codecs it shows
+ * ({@link VideoCodecs}), and audio; other media plays from a converted copy ({@link #playsDirectly}).
  */
 public final class JavaFxVideoPlugin {
 
     private static final Logger logger = LogManager.getLogger(JavaFxVideoPlugin.class);
 
-    /** The extensions of the media files the player opens: video in MP4 and QuickTime, and audio that OpenJFX plays on macOS. */
-    public static final List<String> MEDIA_EXTENSIONS = List.of("mp4", "m4v", "mov", "m4a", "mp3", "wav", "aif", "aiff");
+    /** Containers whose video plays as it is, if its codec does. */
+    private static final List<String> VIDEO_EXTENSIONS = List.of("mp4", "m4v", "mov");
 
-    /** The files the player opens, for file choosers. */
+    /** Audio that OpenJFX plays on macOS. */
+    private static final List<String> AUDIO_EXTENSIONS = List.of("m4a", "mp3", "wav", "aif", "aiff");
+
+    /** Media that plays from a converted copy. */
+    private static final List<String> CONVERTED_EXTENSIONS = List.of(
+            "mkv", "webm", "avi", "divx", "wmv", "asf", "flv", "f4v", "mpg", "mpeg", "vob", "mod", "tod", "ts", "mts",
+            "m2ts", "m2t", "mxf", "dv", "3gp", "3g2", "ogv",
+            "ogg", "oga", "opus", "flac", "wma", "aac", "amr", "caf", "ac3", "mka");
+
+    /** The extensions of the media files Watavyu opens. */
+    public static final List<String> MEDIA_EXTENSIONS =
+            Stream.of(VIDEO_EXTENSIONS, AUDIO_EXTENSIONS, CONVERTED_EXTENSIONS).flatMap(List::stream).toList();
+
+    /** The media files Watavyu opens, for file choosers. */
     public static final FileFilter VIDEO_FILE_FILTER =
             new FileNameExtensionFilter("Media files", MEDIA_EXTENSIONS.toArray(new String[0]));
 
@@ -57,20 +71,21 @@ public final class JavaFxVideoPlugin {
      * Opens the file and builds its window. Blocks until the media is ready, so callers
      * must use a background thread; the window itself is built on the Swing EDT.
      *
-     * @param clockTimer the clock the player follows
+     * @param sourceFile   the media file, as the user knows it
+     * @param playableFile what to play: the file itself, or its converted copy
+     * @param clockTimer   the clock the player follows
      * @throws MediaOpenException With a user-facing message if the file cannot be played.
      */
-    public static StreamViewer open(final Identifier identifier, final File sourceFile, final Frame parent,
-                                    final ClockTimer clockTimer, final boolean modal) {
-        requireShownCodec(sourceFile);
-        FxPlaybackEngine engine = FxPlaybackEngine.open(sourceFile, OPEN_TIMEOUT_SECONDS);
+    public static StreamViewer open(final Identifier identifier, final File sourceFile, final File playableFile,
+                                    final Frame parent, final ClockTimer clockTimer, final boolean modal) {
+        FxPlaybackEngine engine = FxPlaybackEngine.open(playableFile, OPEN_TIMEOUT_SECONDS);
         boolean opened = false;
         try {
             // Audio has no frames: positions keep to an assumed rate, and frame stepping is off.
             FrameIndex frames = engine.width() > 0
-                    ? readFrames(sourceFile, engine.durationMillis())
+                    ? readFrames(playableFile, engine.durationMillis())
                     : FrameIndex.assumed(FALLBACK_FRAMES_PER_SECOND, engine.durationMillis());
-            int quarterTurns = engine.width() > 0 ? readQuarterTurns(sourceFile) : 0;
+            int quarterTurns = engine.width() > 0 ? readQuarterTurns(playableFile) : 0;
             StreamViewer viewer = JavaFxToolkit.onEdtAndWait(
                     () -> new JavaFxVideoViewer(identifier, sourceFile, parent, clockTimer, modal, engine, frames,
                             quarterTurns));
@@ -90,27 +105,50 @@ public final class JavaFxVideoPlugin {
     }
 
     /**
-     * Returns whether it is media the player opens, judged by its name in any letter case.
+     * Returns whether it is media Watavyu opens, judged by its name in any letter case.
      * @param file a file
      */
     public static boolean isMediaFile(final File file) {
-        String name = file.getName().toLowerCase(Locale.ROOT);
-        int dot = name.lastIndexOf('.');
-        return dot >= 0 && MEDIA_EXTENSIONS.contains(name.substring(dot + 1));
+        return MEDIA_EXTENSIONS.contains(extension(file));
     }
 
-    /** Refuses a video in a codec that would open and show no picture. */
-    private static void requireShownCodec(final File file) {
-        String codec;
-        try {
-            codec = Mp4FrameTable.readVideoCodec(file);
-        } catch (IOException | RuntimeException e) {
-            // Not an MP4 or QuickTime file, as most audio is not, or a broken one: the player says what is wrong.
-            logger.debug("No video codec read from " + file, e);
-            return;
+    /** Returns the file's extension in lower case, empty if it has none. */
+    private static String extension(final File file) {
+        String name = file.getName().toLowerCase(Locale.ROOT);
+        int dot = name.lastIndexOf('.');
+        return dot >= 0 ? name.substring(dot + 1) : "";
+    }
+
+    /**
+     * Returns whether the player plays the file as it is. Other media needs a converted copy
+     * ({@link com.sh0sh1n.watavyu.conversion.MediaConverter}): another container, a codec that would open and show no
+     * picture, or a fragmented MP4, whose frames the player could not step through.
+     */
+    public static boolean playsDirectly(final File file) {
+        String extension = extension(file);
+        if (AUDIO_EXTENSIONS.contains(extension)) {
+            return true;
         }
-        if (codec != null && !VideoCodecs.isShown(codec)) {
-            throw MediaOpenException.codecNotShown(file, codec);
+        if (!VIDEO_EXTENSIONS.contains(extension)) {
+            return false;
+        }
+        try {
+            String codec = Mp4FrameTable.readVideoCodec(file);
+            if (codec == null) {
+                return true;
+            }
+            if (!VideoCodecs.isShown(codec)) {
+                return false;
+            }
+            Mp4FrameTable.read(file);
+            return true;
+        } catch (IOException e) {
+            logger.info("Not to be played as it is: " + file, e);
+            return false;
+        } catch (RuntimeException e) {
+            // Frame times that make no sense: it plays, without stepping (readFrames).
+            logger.warn("Cannot read the frames of " + file, e);
+            return true;
         }
     }
 

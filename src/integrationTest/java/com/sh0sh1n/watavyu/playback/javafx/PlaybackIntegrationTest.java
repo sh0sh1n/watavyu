@@ -135,7 +135,7 @@ public class PlaybackIntegrationTest {
     @Test
     public void aVideoWindowReportsWhatAProjectFileStores() throws Exception {
         ClockTimer clock = mock(ClockTimer.class);
-        StreamViewer viewer = JavaFxVideoPlugin.open(Identifier.generateIdentifier(), mp4, null, clock, false);
+        StreamViewer viewer = JavaFxVideoPlugin.open(Identifier.generateIdentifier(), mp4, mp4, null, clock, false);
         try {
             assertEquals(viewer.getVideoSize(), new Dimension(1280, 720));
             assertEquals(viewer.getFramesPerSecond(), (float) FPS, 1e-3);
@@ -160,7 +160,7 @@ public class PlaybackIntegrationTest {
     @Test
     public void closingAVideoWindowHidesItAndStopsTheClip() throws Exception {
         ClockTimer clock = mock(ClockTimer.class);
-        JavaFxVideoViewer viewer = (JavaFxVideoViewer) JavaFxVideoPlugin.open(Identifier.generateIdentifier(), mp4,
+        JavaFxVideoViewer viewer = (JavaFxVideoViewer) JavaFxVideoPlugin.open(Identifier.generateIdentifier(), mp4, mp4,
             null, clock, false);
         try {
             viewer.start();
@@ -193,7 +193,7 @@ public class PlaybackIntegrationTest {
     @Test
     public void audioOpensAsMediaWithoutAPicture() throws Exception {
         ClockTimer clock = mock(ClockTimer.class);
-        StreamViewer viewer = JavaFxVideoPlugin.open(Identifier.generateIdentifier(), m4a, null, clock, false);
+        StreamViewer viewer = JavaFxVideoPlugin.open(Identifier.generateIdentifier(), m4a, m4a, null, clock, false);
         try {
             assertEquals((double) viewer.getDuration(), 4_000.0, 50.0);
             assertEquals(viewer.getVideoSize(), new Dimension(0, 0));
@@ -218,9 +218,9 @@ public class PlaybackIntegrationTest {
     @Test
     public void twoClipsPlayTogetherAtTheirOwnVolumes() throws Exception {
         ClockTimer clock = mock(ClockTimer.class);
-        JavaFxVideoViewer video = (JavaFxVideoViewer) JavaFxVideoPlugin.open(Identifier.generateIdentifier(), mp4,
+        JavaFxVideoViewer video = (JavaFxVideoViewer) JavaFxVideoPlugin.open(Identifier.generateIdentifier(), mp4, mp4,
                 null, clock, false);
-        JavaFxVideoViewer audio = (JavaFxVideoViewer) JavaFxVideoPlugin.open(Identifier.generateIdentifier(), m4a,
+        JavaFxVideoViewer audio = (JavaFxVideoViewer) JavaFxVideoPlugin.open(Identifier.generateIdentifier(), m4a, m4a,
                 null, clock, false);
         try {
             // What MediaPlayers does as each opens, then as the clock starts.
@@ -258,7 +258,7 @@ public class PlaybackIntegrationTest {
     @Test
     public void aClipOutOfPlayPauses() throws Exception {
         ClockTimer clock = mock(ClockTimer.class);
-        StreamViewer viewer = JavaFxVideoPlugin.open(Identifier.generateIdentifier(), mp4, null, clock, false);
+        StreamViewer viewer = JavaFxVideoPlugin.open(Identifier.generateIdentifier(), mp4, mp4, null, clock, false);
         try {
             viewer.start();
             long deadline = System.nanoTime() + 2_000_000_000L;
@@ -290,7 +290,7 @@ public class PlaybackIntegrationTest {
         ClockTimer clock = mock(ClockTimer.class);
         when(clock.getClockTime()).thenReturn(500.0);
         when(clock.isPaused()).thenReturn(true);
-        StreamViewer viewer = JavaFxVideoPlugin.open(Identifier.generateIdentifier(), mp4, null, clock, false);
+        StreamViewer viewer = JavaFxVideoPlugin.open(Identifier.generateIdentifier(), mp4, mp4, null, clock, false);
         try {
             viewer.setInPlay(false);
             viewer.setInPlay(true);
@@ -313,7 +313,7 @@ public class PlaybackIntegrationTest {
     public void aTickStartsAClipAsTheClockEntersItAndPausesItAsTheClockLeaves() throws Exception {
         ClockTimer clock = mock(ClockTimer.class);
         when(clock.isPaused()).thenReturn(false);
-        JavaFxVideoViewer viewer = (JavaFxVideoViewer) JavaFxVideoPlugin.open(Identifier.generateIdentifier(), mp4,
+        JavaFxVideoViewer viewer = (JavaFxVideoViewer) JavaFxVideoPlugin.open(Identifier.generateIdentifier(), mp4, mp4,
                 null, clock, false);
         try {
             viewer.setOffset(1_000);
