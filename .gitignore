@@ -63,3 +63,6 @@ nbactions.xml
 
 # Patched OpenJFX media library, rebuilt by third_party/openjfx-media-avf/build.sh
 !third_party/openjfx-media-avf/libjfxmedia_avf.dylib
+
+# ffmpeg and its libraries, rebuilt by third_party/ffmpeg/build.sh
+!third_party/ffmpeg/dist/*.dylib

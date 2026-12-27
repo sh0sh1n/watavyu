@@ -30,7 +30,7 @@ export PATH="$JAVA_HOME/bin:$PATH"
 
 The Gradle Wrapper downloads Gradle 9.8.1 on its first invocation and reuses it afterwards.
 
-Optional: `brew install ffmpeg` provides `ffmpeg`/`ffprobe` for converting recordings, generating playback test fixtures and running the playback integration tests. The application itself does not need it.
+Optional: `brew install ffmpeg` provides `ffmpeg`/`ffprobe` for generating playback test fixtures and running the playback integration tests. The application carries its own (see [The Bundled ffmpeg](#the-bundled-ffmpeg)).
 
 ## Common Commands
 
@@ -238,6 +238,15 @@ caffeinate -u -d ./gradlew integrationTest
 
 The build is reproducible on this machine: rebuilding produces the same SHA-256 as the checked-in library. To move to a newer OpenJFX, update `javafxVersion` in `build.gradle.kts` and the tag in `build.sh`, re-apply the patch, rebuild, and run the integration tests; they fail against a library without these fixes.
 
+### The Bundled ffmpeg
+
+`third_party/ffmpeg/dist` holds the `ffmpeg` and `ffprobe` the app carries to convert media its player cannot play, the libraries they share and their licences: 17 MB, checked in so normal builds need neither Xcode nor the network. `third_party/ffmpeg/build.sh` builds them in about 80 seconds from FFmpeg 9.1 and dav1d 1.6.0 (for AV1), whose archives it checks by SHA-256, and a rebuild gives the same files.
+
+- They are under the LGPL: no GPL or nonfree part is turned on, so there is no x264 or x265. Video is encoded as HEVC by the Mac's hardware (`hevc_videotoolbox`).
+- Every decoder and demuxer FFmpeg has of its own is in; of the rest, only what conversion uses. Networking is left out, and only files and pipes open.
+- The app is told where they are by the `watavyu.ffmpegDir` property, which `run`, the tests and the app's launcher set. It never looks on the `PATH`. In the app they are in `Contents/app/ffmpeg`, signed like all its code.
+- Test fixtures are made with Homebrew's ffmpeg instead, which has the encoders the bundled one leaves out.
+
 ## Testing Playback
 
 - **Unit tests** (`./gradlew test`, `src/test/java/com/sh0sh1n/watavyu/playback/javafx`): the adapter's time/rate/state conversions, seek coalescing, stepping, end-of-media, error and dispose paths against a fake engine and a queued executor (no window or display); MP4/MOV frame tables against tiny fixtures in `src/test/resources/video` (regenerate with `tools/playback/make-unit-fixtures.sh`); user-facing error messages; the shuttle rates.
@@ -282,7 +291,7 @@ Not needed for seeking with this backend. Native exact seeks already complete in
   - A signed app may load only libraries signed by its own team, and notarization refuses unsigned code inside jars, so no native library is left in a jar for Java to unpack as it runs (`distJars`). JavaFX's libraries, with the patched `libjfxmedia_avf.dylib`, go into the runtime's `lib` folder, where JavaFX looks before unpacking its own into `~/.openjfx`. FlatLaf's macOS library goes into `Contents/app/natives`, which `flatlaf.nativeLibraryPath` names; FlatLaf loads it only for features Watavyu does not use.
   - `jpackage` refuses a version starting with 0, which macOS takes, so it is given a placeholder and the Gradle project's version (less `-SNAPSHOT`) is written into the Info.plist after. The app declares macOS 27 as the oldest it runs on (`LSMinimumSystemVersion`), the one it is built and tested on, and `distApp` fails if any of its code was built for a newer one (a binary's `minos`); the JDK's and JavaFX's are built for 11.0. jpackage's default microphone prompt is taken out.
 - `distSign` signs a copy in `build/dist/signed`, inside out: each library and executable, then the runtime bundle, then the app, whose launcher carries the entitlements in `src/dist/entitlements.plist`. With a certificate, everything is signed with the hardened runtime and a secure timestamp, as notarization requires; the one exception the JVM needs is `allow-jit`. Without one (`-PsigningIdentity` unset), it is signed ad hoc and without the hardened runtime, which would refuse the app's own libraries for want of a team: such an app runs on the Mac that built it, and macOS blocks it anywhere else.
-- `distCheck` checks the signed app: every piece of code signed, the hardened runtime and exactly the file's entitlements when signed with a certificate, no native library in any jar, the bundle identifier and version, and that the launcher tells the app its bundle identifier (`watavyu.bundleId`, its settings domain). It then launches the app with a project holding a video from `src/test/resources/video`, its settings and log under `build/dist-check`, waits for the video to open and checks with `lsof` that every library the process loaded, but macOS's own, came from inside the app. It shows a window for a few seconds, so it needs an awake display, like `integrationTest`; it is not part of `check`.
+- `distCheck` checks the signed app: every piece of code signed, the hardened runtime and exactly the file's entitlements when signed with a certificate, no native library in any jar, the bundle identifier and version, and that the launcher tells the app its bundle identifier (`watavyu.bundleId`, its settings domain). It has the app's own ffmpeg convert an AV1 video. It then launches the app with a project holding a video from `src/test/resources/video`, its settings and log under `build/dist-check`, waits for the video to open and checks with `lsof` that every library the process loaded, but macOS's own, came from inside the app. It shows a window for a few seconds, so it needs an awake display, like `integrationTest`; it is not part of `check`.
 - `distDmg` puts the checked app in a compressed APFS disk image (`diskutil image create`, as `hdiutil create` is deprecated), signed with the certificate if there is one. It lands at `build/dist/Watavyu-<version>.dmg`.
 - `distNotarize` sends the disk image to Apple's notary service and waits (usually minutes), prints Apple's log if it is not accepted, staples the ticket to the image and has Gatekeeper assess it. Notarizing the image covers the app inside it.
 
@@ -296,7 +305,7 @@ Publishing a beta, from a clean `main` whose `version` in `build.gradle.kts` is 
 
 1. Tag it: `git tag -m "Watavyu <version> (beta)" v<version> && git push origin v<version>`. A tag needs a message, as git is set to sign tags.
 2. `make release`, with the display awake and the screen unlocked, as `distCheck` shows a window.
-3. `gh release create v<version> build/dist/Watavyu-<version>.dmg --prerelease --verify-tag --title "Watavyu <version> (beta)"`. GitHub attaches the tagged source, as the GPL asks.
+3. `gh release create v<version> build/dist/Watavyu-<version>.dmg --prerelease --verify-tag --title "Watavyu <version> (beta)"`. GitHub attaches the tagged source, as the GPL asks. For FFmpeg, as the LGPL asks, run `third_party/ffmpeg/build.sh build/ffmpeg-sources`, check that it leaves `git status` clean, and attach the archives it keeps: `gh release upload v<version> build/ffmpeg-sources/*.tar.xz`.
 4. Set `version` to the next `-SNAPSHOT`, so builds after the release do not carry its number.
 
 No password, key or certificate is in the repository or the build files. The app makes no network connections of its own: notarization happens when a release is built, and Gatekeeper's checks are macOS's.

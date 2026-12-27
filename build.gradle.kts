@@ -118,8 +118,14 @@ fun JavaForkOptions.useJavafxModules(classpath: FileCollection): FileCollection 
     return classpath.filter { !it.name.startsWith("javafx-") }
 }
 
+// The programs that convert media the player cannot play, with their libraries (third_party/ffmpeg/build.sh). The app
+// finds them by the property; they are never looked for on the PATH.
+val ffmpegDist = file("third_party/ffmpeg/dist")
+val ffmpegProperty = "watavyu.ffmpegDir"
+
 tasks.named<JavaExec>("run") {
     classpath = useJavafxModules(classpath)
+    systemProperty(ffmpegProperty, ffmpegDist.absolutePath)
 }
 
 // The Gradle project version is the only version; WatavyuVersion reads it from this resource.
@@ -141,6 +147,7 @@ tasks.withType<Test>().configureEach {
     systemProperty("watavyu.logDir", layout.buildDirectory.dir("test-logs/$name").get().asFile.absolutePath)
     // Tests see the light palette whatever the Mac's appearance, and never ask macOS for it.
     systemProperty("watavyu.appearance", "light")
+    systemProperty(ffmpegProperty, ffmpegDist.absolutePath)
 }
 
 tasks.test {
@@ -442,6 +449,7 @@ val distApp = tasks.register<Exec>("distApp") {
     inputs.dir(jars)
     inputs.dir(runtime)
     inputs.file(icns)
+    inputs.dir(ffmpegDist)
     // Written into the Info.plist after jpackage, so a change rebuilds the app.
     inputs.property("version", appVersion)
     inputs.property("minimumMacOS", minimumMacOS)
@@ -466,6 +474,7 @@ val distApp = tasks.register<Exec>("distApp") {
             "--java-options", "-Xmx1g",
             "--java-options", "--enable-native-access=javafx.graphics,javafx.media,ALL-UNNAMED",
             "--java-options", "-Dflatlaf.nativeLibraryPath=\$APPDIR/natives",
+            "--java-options", "-D$ffmpegProperty=\$APPDIR/ffmpeg",
             // The app's settings domain (MacOS.BUNDLE_ID_PROPERTY), so the identifier is written only here.
             "--java-options", "-Dwatavyu.bundleId=$bundleId",
             "--dest", output.get().asFile.absolutePath,
@@ -477,6 +486,7 @@ val distApp = tasks.register<Exec>("distApp") {
     }
     doLast {
         val app = output.get().dir("$appName.app").asFile
+        dist.exec.exec { commandLine("ditto", ffmpegDist.absolutePath, File(app, "Contents/app/ffmpeg").path) }
         // No code in the app may need a macOS newer than the oldest the app declares.
         val tooNew = app.walk().filter(::isMachO)
             .map { it to builtForMacOS(it, dist.exec) }
@@ -570,9 +580,11 @@ val distCheck = tasks.register("distCheck") {
     val signed = distDir.map { it.dir("signed/$appName.app") }
     val entitlements = file("src/dist/entitlements.plist")
     val video = file("src/test/resources/video/cfr-bframes.mp4")
+    val unplayable = file("src/test/resources/video/av1.mkv")
     val work = layout.buildDirectory.dir("dist-check")
     inputs.dir(signed)
     inputs.file(video)
+    inputs.file(unplayable)
     inputs.property("identity", signingIdentity)
     outputs.upToDateWhen { false }
     doLast {
@@ -627,6 +639,18 @@ val distCheck = tasks.register("distCheck") {
         project.writeText("""{"format": "watavyu", "version": 1, "columns": [{"name": "media_1", "type": "media",
             |"settings": {"hidden": false, "locked": false}, "cells": [{"onset": "00:00:00:000",
             |"settings": {"volume": 0.0}, "source": {"file": "${video.name}"}}]}]}""".trimMargin())
+
+        // The app's own ffmpeg, signed as it now is, loads its libraries and converts a video the player cannot play.
+        expect("-D$ffmpegProperty=\$APPDIR/ffmpeg" in launcherOptions, "the app is not told where its ffmpeg is")
+        val ffmpeg = File(app, "Contents/app/ffmpeg")
+        expect(File(ffmpeg, "LICENSE.txt").isFile, "FFmpeg's licence is not in the app")
+        val converted = File(dir, "converted.mp4")
+        output(dist.exec, "$ffmpeg/ffmpeg", "-v", "error", "-i", unplayable.path, "-c:v", "hevc_videotoolbox",
+            "-tag:v", "hvc1", converted.path)
+        val codec = output(dist.exec, "$ffmpeg/ffprobe", "-v", "error", "-show_entries", "stream=codec_name,nb_frames",
+            "-of", "csv=p=0", converted.path).trim()
+        expect(codec == "hevc,10", "ffmpeg made \"$codec\", not 10 frames of HEVC")
+
         val process = ProcessBuilder(File(app, "Contents/MacOS/$appName").absolutePath, project.absolutePath)
             .redirectErrorStream(true).redirectOutput(File(dir, "out.txt")).apply {
                 // Settings and the log stay here, never in the user's.
