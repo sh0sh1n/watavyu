@@ -8,28 +8,35 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 
 import static org.testng.Assert.assertEquals;
-import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertTrue;
 
 public class MediaOpenExceptionTest {
 
     @Test
-    public void unsupportedMovSuggestsALosslessRemux() {
-        String message = MediaOpenException.forMediaError("session.mov", MediaException.Type.MEDIA_UNSUPPORTED,
+    public void unsupportedFileTypesSayWhatPlays() {
+        String message = MediaOpenException.forMediaError("session.avi", MediaException.Type.MEDIA_UNSUPPORTED,
                 "media type not supported", null).getMessage();
 
-        assertTrue(message.startsWith("Cannot open session.mov: this file type is not supported."));
-        assertTrue(message.contains("ffmpeg -i input.mov -c copy -movflags +faststart output.mp4"));
+        assertTrue(message.startsWith("Cannot open session.avi: this file type is not supported."));
+        assertTrue(message.endsWith(MediaOpenException.SUPPORTED_FORMAT));
     }
 
     @Test
-    public void unsupportedMp4BlamesTheCodecWithoutARemuxHint() {
-        String message = MediaOpenException.forMediaError("clip.MP4", MediaException.Type.MEDIA_UNSUPPORTED,
-                "unsupported codec", null).getMessage();
+    public void unsupportedMp4AndMovBlameTheCodec() {
+        for (String name : new String[]{"clip.MP4", "clip.mov"}) {
+            String message = MediaOpenException.forMediaError(name, MediaException.Type.MEDIA_UNSUPPORTED,
+                    "unsupported codec", null).getMessage();
 
-        assertTrue(message.contains("the video or audio codec is not supported"));
-        assertTrue(message.contains("H.264 video and AAC audio"));
-        assertFalse(message.contains("ffmpeg"));
+            assertTrue(message.contains("the video or audio codec is not supported"), message);
+        }
+    }
+
+    @Test
+    public void aCodecWithNoPictureIsNamed() {
+        assertTrue(MediaOpenException.codecNotShown(new File("clip.mp4"), "av01").getMessage()
+                .startsWith("Cannot open clip.mp4: its video is in a format Watavyu cannot show (AV1)."));
+        assertTrue(MediaOpenException.codecNotShown(new File("clip.mov"), "rle ").getMessage().contains("(rle)"),
+                "a codec without a known name goes by its code");
     }
 
     @Test

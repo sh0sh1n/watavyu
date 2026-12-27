@@ -33,6 +33,12 @@ Updated 2026-11-08. Re-measure with the commands in [BUILDING.md › Analysis Re
 
 ## Features
 
+**F18. More video formats.** ready, high priority (owner). Convert what the player cannot play, as AGENTS.md › Decisions (2026-12-27) sets out. Playing `.mov`, turning phone videos upright and refusing codecs that show no picture are done (`PlayableName`, `VideoCodecs`). Left, a pull request each:
+- Bundle ffmpeg and ffprobe: a reproducible build script in `third_party`, LGPL, with dav1d for AV1; signed in `distSign`; a conversion with the bundled copy in `distCheck`; its source attached to releases. Measure what it adds to the 35 MB disk image.
+- The converter and its cache: inspect a file, then play, repackage or convert it; progress, cancelling, disk space and cleanup. Convert with `hevc_videotoolbox -q:v 65`, a keyframe each second and `-fps_mode passthrough`, which kept every frame time within 0.33 ms (AVI, MPEG-2, VP9, AV1, ProRes, variable-rate WebM) at about 7 times real time on an M3, *verified*. Tests pin frame times per format, including video that starts after its audio.
+- In the app: a converting state beside `Cell.ClipFile`, with the clip's length known from the start; a wider chooser and drop (`JavaFxVideoPlugin.MEDIA_EXTENSIONS`); cancelling when the clip or tab goes; clear failures.
+- To check: HDR colour in phone videos, interlaced camcorder video, and sound, as only pictures have been checked.
+
 **F12. Edit history in the controls drawer.** ready, medium priority (owner). Below the controls, a list of the edits that can be undone and redone, newest first, from the spreadsheet's undo history (`SpreadsheetUndoManager`; each edit has a presentation name, and `SpreadSheetEdit.toString` already formats one with its time). Hiding the drawer hides both, so the space can be reclaimed with one toggle. Datavyu's separate Undo History window was removed in the cleanup; this replaces it.
 
 **F10. Offsets below onsets, and point cells without offsets.** ready, medium to low priority (owner). A cell shows its onset and offset side by side, which sets a column's minimum width. Put the offset at the bottom of the cell, so columns can shrink thinner, and add a setting to leave the offset out entirely for point cells (offset = onset), which new cells are by default (`SpreadsheetCell`, `TimeStampDataValueEditor`, the column width limits in `SpreadsheetColumn`).

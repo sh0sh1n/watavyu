@@ -26,10 +26,8 @@ import java.util.concurrent.TimeoutException;
  */
 public final class MediaOpenException extends RuntimeException {
 
-    static final String SUPPORTED_FORMAT = "Watavyu plays MP4 files (.mp4 or .m4v) with H.264 video and AAC audio.";
-
-    static final String REMUX_HINT = "To convert an OBS .mov without re-encoding, run:\n"
-            + "ffmpeg -i input.mov -c copy -movflags +faststart output.mp4";
+    static final String SUPPORTED_FORMAT =
+            "Watavyu plays MP4 and QuickTime files (.mp4, .m4v or .mov) with H.264 or HEVC video and AAC audio.";
 
     MediaOpenException(final String message, final Throwable cause) {
         super(message, cause);
@@ -56,12 +54,18 @@ public final class MediaOpenException extends RuntimeException {
 
     private static MediaOpenException unsupported(final String name, final Throwable cause) {
         String lower = name.toLowerCase(Locale.ROOT);
-        if (!lower.endsWith(".mp4") && !lower.endsWith(".m4v")) {
+        if (!lower.endsWith(".mp4") && !lower.endsWith(".m4v") && !lower.endsWith(".mov")) {
             return new MediaOpenException("Cannot open " + name + ": this file type is not supported.\n\n"
-                    + SUPPORTED_FORMAT + "\n" + REMUX_HINT, cause);
+                    + SUPPORTED_FORMAT, cause);
         }
         return new MediaOpenException("Cannot open " + name + ": the video or audio codec is not supported.\n\n"
                 + SUPPORTED_FORMAT, cause);
+    }
+
+    /** Returns an exception for a video in a codec the player opens without showing its picture. */
+    static MediaOpenException codecNotShown(final File file, final String code) {
+        return new MediaOpenException("Cannot open " + file.getName() + ": its video is in a format Watavyu cannot show ("
+                + VideoCodecs.name(code) + ").\n\n" + SUPPORTED_FORMAT, null);
     }
 
     static MediaOpenException timedOut(final File file, final long seconds, final TimeoutException cause) {

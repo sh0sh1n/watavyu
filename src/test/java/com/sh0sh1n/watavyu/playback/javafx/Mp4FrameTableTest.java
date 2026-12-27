@@ -58,6 +58,12 @@ public class Mp4FrameTableTest {
     }
 
     @Test
+    public void readsTheVideoCodec() throws Exception {
+        assertEquals(Mp4FrameTable.readVideoCodec(fixture("cfr-bframes.mp4")), "avc1");
+        assertEquals(Mp4FrameTable.readVideoCodec(fixture("cfr-bframes.mov")), "avc1");
+    }
+
+    @Test
     public void reportsVariableFrameRate() throws Exception {
         FrameIndex index = Mp4FrameTable.read(fixture("vfr.mp4"));
 

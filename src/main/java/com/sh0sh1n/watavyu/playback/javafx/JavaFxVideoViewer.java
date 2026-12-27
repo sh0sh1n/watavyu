@@ -18,6 +18,7 @@ import javafx.application.Platform;
 import javafx.embed.swing.JFXPanel;
 import javafx.scene.Scene;
 import javafx.scene.layout.StackPane;
+import javafx.scene.media.MediaPlayer;
 import javafx.scene.media.MediaView;
 import javafx.scene.paint.Color;
 import org.apache.logging.log4j.LogManager;
@@ -54,12 +55,17 @@ public final class JavaFxVideoViewer extends StreamViewerDialog {
     private final JavaFxPlayback playback;
     private final JFXPanel panel = new JFXPanel();
 
+    /** The picture as it stands on screen, which a quarter turn makes as wide as it was high. */
+    private final Dimension videoSize;
+
     JavaFxVideoViewer(final Identifier identifier, final File sourceFile, final Frame parent,
                       final ClockTimer clockTimer, final boolean modal, final FxPlaybackEngine engine,
-                      final FrameIndex frames) {
+                      final FrameIndex frames, final int quarterTurns) {
         super(identifier, parent, clockTimer, modal);
         initComponents();
         this.engine = engine;
+        this.videoSize = quarterTurns % 2 == 0 ? new Dimension(engine.width(), engine.height())
+                : new Dimension(engine.height(), engine.width());
         this.playback = new JavaFxPlayback(engine, frames, Platform::runLater);
         playback.setErrorHandler(error -> SwingUtilities.invokeLater(() -> showPlaybackError(error)));
 
@@ -69,14 +75,7 @@ public final class JavaFxVideoViewer extends StreamViewerDialog {
             if (playback.isDisposed()) {
                 return;
             }
-            MediaView view = new MediaView(engine.player());
-            view.setPreserveRatio(true);
-            StackPane root = new StackPane(view);
-            root.setMinSize(0, 0);
-            Scene scene = new Scene(root, Color.BLACK);
-            view.fitWidthProperty().bind(scene.widthProperty());
-            view.fitHeightProperty().bind(scene.heightProperty());
-            panel.setScene(scene);
+            panel.setScene(new Scene(picture(engine.player(), quarterTurns), Color.BLACK));
         });
 
         logger.info("Opened " + sourceFile.getAbsolutePath() + " (" + engine.width() + "x" + engine.height()
@@ -87,14 +86,30 @@ public final class JavaFxVideoViewer extends StreamViewerDialog {
         clockTimer.registerListener(this);
     }
 
+    /** Returns the video, turned clockwise and filling as much of the pane as its shape allows. */
+    static StackPane picture(final MediaPlayer player, final int quarterTurns) {
+        MediaView view = new MediaView(player);
+        view.setPreserveRatio(true);
+        view.setRotate(quarterTurns * 90.0);
+        StackPane pane = new StackPane(view);
+        pane.setMinSize(0, 0);
+        // The view is fitted before it is turned, so on its side its width runs down the pane.
+        boolean onItsSide = quarterTurns % 2 != 0;
+        view.fitWidthProperty().bind(onItsSide ? pane.heightProperty() : pane.widthProperty());
+        view.fitHeightProperty().bind(onItsSide ? pane.widthProperty() : pane.heightProperty());
+        return pane;
+    }
+
     private Dimension initialSize() {
-        if (engine.width() <= 0 || engine.height() <= 0) {
+        if (videoSize.width <= 0 || videoSize.height <= 0) {
             // Audio has no picture: a black window of a usual size.
             return new Dimension(AUDIO_WIDTH, AUDIO_HEIGHT);
         }
         Rectangle screen = GraphicsEnvironment.getLocalGraphicsEnvironment().getMaximumWindowBounds();
-        double scale = Math.min(1.0, INITIAL_MAX_SCREEN_FRACTION * screen.width / engine.width());
-        return new Dimension((int) (engine.width() * scale), (int) (engine.height() * scale));
+        double scale = Math.min(1.0, INITIAL_MAX_SCREEN_FRACTION * screen.width / videoSize.width);
+        // An upright picture is limited by the screen's height.
+        scale = Math.min(scale, (double) screen.height / videoSize.height);
+        return new Dimension((int) (videoSize.width * scale), (int) (videoSize.height * scale));
     }
 
     private void showPlaybackError(final Throwable error) {
@@ -110,7 +125,7 @@ public final class JavaFxVideoViewer extends StreamViewerDialog {
 
     @Override
     protected Dimension getOriginalVideoSize() {
-        return new Dimension(engine.width(), engine.height());
+        return new Dimension(videoSize);
     }
 
     /** Returns the JavaFX player's own volume and status, as {@code "1.0 PLAYING"}, for tests. */
