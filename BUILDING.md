@@ -247,6 +247,15 @@ The build is reproducible on this machine: rebuilding produces the same SHA-256 
 - The app is told where they are by the `watavyu.ffmpegDir` property, which `run`, the tests and the app's launcher set. It never looks on the `PATH`. In the app they are in `Contents/app/ffmpeg`, signed like all its code.
 - Test fixtures are made with Homebrew's ffmpeg instead, which has the encoders the bundled one leaves out.
 
+### Conversion
+
+`com.sh0sh1n.watavyu.conversion` makes media the player cannot play into MP4 copies it can (decided in AGENTS.md, 2026-12-27). `MediaConverter.playableCopy` blocks until the copy is there, so callers use a background thread; interrupting it stops ffmpeg and leaves nothing behind.
+
+- `Ffmpeg` runs the bundled programs, each in its own process, which ends with the app. `MediaInfo` is what ffprobe says of a file.
+- `Recipe` chooses what is done. H.264 and HEVC the player decodes are copied as they are from MKV, MPEG transport streams and QuickTime; everything else becomes HEVC (`hevc_videotoolbox`, quality 65, a keyframe each second), 10-bit if the original is deeper than 8. Interlaced frames are filled in, one picture each, and pixels that are not square are made so. Sound that is not AAC becomes AAC at 192 kb/s.
+- Every frame keeps its time, counted from the file's first moment of picture or sound; `MediaConverterTest` checks each frame of each kind of file to a millisecond. It needs the options `-fps_mode passthrough` and `-enc_time_base:v demux`: without the second, a picture that starts between two frames of the encoder's clock is moved. An AVI does not store when frames show, so one with reordered frames (B-frames, as DivX and Xvid may have) is timed as FFmpeg reads it, one frame late throughout.
+- `ConversionCache` keeps the copies, in `~/Library/Caches/Watavyu` or the folder the `watavyu.cacheDir` property names, as the tests do. A change to `Recipe` that should remake copies raises `Recipe.VERSION`.
+
 ## Testing Playback
 
 - **Unit tests** (`./gradlew test`, `src/test/java/com/sh0sh1n/watavyu/playback/javafx`): the adapter's time/rate/state conversions, seek coalescing, stepping, end-of-media, error and dispose paths against a fake engine and a queued executor (no window or display); MP4/MOV frame tables against tiny fixtures in `src/test/resources/video` (regenerate with `tools/playback/make-unit-fixtures.sh`); user-facing error messages; the shuttle rates.

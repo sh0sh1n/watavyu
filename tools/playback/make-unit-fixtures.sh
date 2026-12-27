@@ -31,4 +31,24 @@ ffmpeg -v error -y -i "$out/cfr-bframes.mp4" -c copy "$out/cfr-bframes.mov"
 ffmpeg -v error -y -f lavfi -i "testsrc2=size=320x240:rate=30" -frames:v 10 -c:v libsvtav1 -preset 10 -crf 50 \
     -pix_fmt yuv420p -map_metadata -1 "$out/av1.mkv"
 
+# Media the player cannot open, for the converter's tests (MediaConverterTest).
+moving=(-f lavfi -i "testsrc2=size=320x240:rate=30")
+tone=(-f lavfi -i "sine=frequency=440:sample_rate=48000")
+bare=(-map_metadata -1 -fflags +bitexact -flags:v +bitexact -flags:a +bitexact)
+ffmpeg -v error -y -i "$out/cfr-bframes.mp4" -c copy "${bare[@]}" "$out/h264.mkv"
+ffmpeg -v error -y -i "$out/cfr-bframes.mp4" -c copy "${bare[@]}" "$out/h264.ts"
+ffmpeg -v error -y "${moving[@]}" "${tone[@]}" -t 0.4 -c:v mpeg4 -bf 2 -q:v 12 -c:a libmp3lame -b:a 64k \
+    "${bare[@]}" "$out/mpeg4.avi"
+# Interlaced, its pixels 10:11 as an NTSC camcorder's are.
+ffmpeg -v error -y -f lavfi -i "testsrc2=size=352x240:rate=30000/1001" "${tone[@]}" -t 0.4 -vf "setfield=tff,setsar=10/11" \
+    -c:v mpeg2video -flags:v +ildct+ilme -q:v 12 -c:a mp2 -b:a 64k "${bare[@]}" -flags:v +ildct+ilme+bitexact "$out/interlaced.mpg"
+# Variable rate, its picture starting half a second after its sound.
+ffmpeg -v error -y "${moving[@]}" "${tone[@]}" -t 1.2 -vf "select='lt(n,6)+not(mod(n,3))',setpts=PTS+0.5/TB" \
+    -fps_mode passthrough -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -crf 50 -b:v 0 -c:a libopus -b:a 32k \
+    "${bare[@]}" "$out/late-vfr.webm"
+# 10-bit, with an odd width.
+ffmpeg -v error -y -f lavfi -i "testsrc2=size=321x240:rate=25" -frames:v 5 -c:v ffv1 -pix_fmt yuv422p10le \
+    "${bare[@]}" "$out/deep.mkv"
+ffmpeg -v error -y "${tone[@]}" -t 0.5 -c:a libopus -b:a 32k "${bare[@]}" "$out/tone.ogg"
+
 ls -l "$out"

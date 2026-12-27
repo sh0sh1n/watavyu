@@ -148,6 +148,8 @@ tasks.withType<Test>().configureEach {
     // Tests see the light palette whatever the Mac's appearance, and never ask macOS for it.
     systemProperty("watavyu.appearance", "light")
     systemProperty(ffmpegProperty, ffmpegDist.absolutePath)
+    // Converted copies go here, never in the user's ~/Library/Caches/Watavyu.
+    systemProperty("watavyu.cacheDir", layout.buildDirectory.dir("test-cache/$name").get().asFile.absolutePath)
 }
 
 tasks.test {
