@@ -2,7 +2,7 @@
 # Regenerates the small video files used by Mp4FrameTableTest.
 #
 # Usage: tools/playback/make-unit-fixtures.sh
-# Output: src/test/resources/video/*.mp4|.mov, a few kilobytes each.
+# Output: src/test/resources/video/*.mp4|.mov|.mkv, a few kilobytes each.
 # The expected frame times in Mp4FrameTableTest come from:
 #   ffprobe -v error -select_streams v:0 -show_entries frame=pts_time,duration_time -of csv=p=0 FILE
 set -euo pipefail
@@ -26,5 +26,9 @@ ffmpeg -v error -y -f lavfi -i "testsrc2=size=64x48:rate=25" -frames:v 5 \
 
 # QuickTime container with the same layout as cfr-bframes.
 ffmpeg -v error -y -i "$out/cfr-bframes.mp4" -c copy "$out/cfr-bframes.mov"
+
+# A codec the player cannot show, in a container it cannot open, for distCheck's conversion.
+ffmpeg -v error -y -f lavfi -i "testsrc2=size=320x240:rate=30" -frames:v 10 -c:v libsvtav1 -preset 10 -crf 50 \
+    -pix_fmt yuv420p -map_metadata -1 "$out/av1.mkv"
 
 ls -l "$out"

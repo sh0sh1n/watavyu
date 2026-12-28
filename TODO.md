@@ -33,8 +33,7 @@ Updated 2026-11-08. Re-measure with the commands in [BUILDING.md › Analysis Re
 
 ## Features
 
-**F18. More video formats.** ready, high priority (owner). Convert what the player cannot play, as AGENTS.md › Decisions (2026-12-27) sets out. Playing `.mov`, turning phone videos upright and refusing codecs that show no picture are done (`PlayableName`, `VideoCodecs`). Left, a pull request each:
-- Bundle ffmpeg and ffprobe: a reproducible build script in `third_party`, LGPL, with dav1d for AV1; signed in `distSign`; a conversion with the bundled copy in `distCheck`; its source attached to releases. Measure what it adds to the 35 MB disk image.
+**F18. More video formats.** ready, high priority (owner). Convert what the player cannot play, as AGENTS.md › Decisions (2026-12-27) sets out. Playing `.mov`, turning phone videos upright and refusing codecs that show no picture are done (`PlayableName`, `VideoCodecs`), and ffmpeg is in the app (BUILDING.md › The Bundled ffmpeg), which took the disk image from 36 to 45 MB. Left, a pull request each:
 - The converter and its cache: inspect a file, then play, repackage or convert it; progress, cancelling, disk space and cleanup. Convert with `hevc_videotoolbox -q:v 65`, a keyframe each second and `-fps_mode passthrough`, which kept every frame time within 0.33 ms (AVI, MPEG-2, VP9, AV1, ProRes, variable-rate WebM) at about 7 times real time on an M3, *verified*. Tests pin frame times per format, including video that starts after its audio.
 - In the app: a converting state beside `Cell.ClipFile`, with the clip's length known from the start; a wider chooser and drop (`JavaFxVideoPlugin.MEDIA_EXTENSIONS`); cancelling when the clip or tab goes; clear failures.
 - To check: HDR colour in phone videos, interlaced camcorder video, and sound, as only pictures have been checked.
