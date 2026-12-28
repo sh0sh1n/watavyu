@@ -329,6 +329,44 @@ interface DistServices {
 }
 val dist = objects.newInstance<DistServices>()
 
+/**
+ * Deletes a folder and all in it, taking links out without touching what they lead to. Kotlin's own recursive delete
+ * on a File goes through links: on a staging folder with a link to Applications, it deleted the Mac's apps.
+ */
+fun deleteFolder(folder: File, fs: FileSystemOperations) {
+    fs.delete { delete(folder) }
+}
+
+val buildDeletionCheck = tasks.register("buildDeletionCheck") {
+    description = "Checks that the build deletes links without touching what they lead to."
+    group = "verification"
+    val script = layout.projectDirectory.file("build.gradle.kts").asFile
+    val followsLinks = "deleteRecursively" + "("
+    inputs.file(script)
+    doLast {
+        val target = temporaryDir.resolve("target").apply { mkdirs() }
+        val kept = File(target, "kept.txt").apply { writeText("kept") }
+        val folder = temporaryDir.resolve("folder")
+        folder.resolve("inner").mkdirs()
+        for (link in listOf(folder.resolve("link"), folder.resolve("inner/link"))) {
+            Files.deleteIfExists(link.toPath())
+            Files.createSymbolicLink(link.toPath(), target.toPath())
+        }
+        deleteFolder(folder, dist.fs)
+        if (folder.exists()) {
+            throw GradleException("deleteFolder left $folder behind")
+        }
+        if (!kept.isFile) {
+            throw GradleException("deleteFolder went through a link and deleted what it leads to")
+        }
+        val lines = script.readLines().withIndex().filter { followsLinks in it.value }.map { it.index + 1 }
+        if (lines.isNotEmpty()) {
+            throw GradleException("build.gradle.kts deletes through links on lines $lines; use deleteFolder instead")
+        }
+    }
+}
+tasks.check { dependsOn(buildDeletionCheck) }
+
 sourceSets.create("dist") {
     compileClasspath += sourceSets.main.get().output
     runtimeClasspath += sourceSets.main.get().output
@@ -368,7 +406,7 @@ val distJars = tasks.register("distJars") {
     outputs.dir(output)
     doLast {
         val root = output.get().asFile
-        root.deleteRecursively()
+        deleteFolder(root, dist.fs)
         // JavaFX's jars become the runtime's modules; the rest, the app's own jar first, go in the app's folder.
         val javafx = File(root, "javafx").apply { mkdirs() }
         val javafxNatives = File(root, "javafx-natives").apply { mkdirs() }
@@ -635,7 +673,7 @@ val distCheck = tasks.register("distCheck") {
         // Launched with a project holding a video and one the player cannot play, which its ffmpeg has to convert, it
         // loads only libraries from inside itself and opens both.
         val dir = work.get().asFile
-        dir.deleteRecursively()
+        deleteFolder(dir, dist.fs)
         dir.mkdirs()
         val videos = listOf(video, unplayable)
         videos.forEach { it.copyTo(File(dir, it.name)) }
@@ -690,14 +728,14 @@ val distCheck = tasks.register("distCheck") {
 val distDmg = tasks.register("distDmg") {
     description = "Puts the checked, signed Watavyu.app in a disk image, signed too, beside a link to Applications."
     group = "distribution"
-    dependsOn(distCheck)
+    dependsOn(distCheck, buildDeletionCheck)
     val signed = distDir.map { it.dir("signed/$appName.app") }
     val dmg = distDir.map { it.file("$appName-$appVersion.dmg") }
     inputs.dir(signed)
     outputs.file(dmg)
     doLast {
         val staging = temporaryDir.resolve("staging")
-        staging.deleteRecursively()
+        deleteFolder(staging, dist.fs)
         staging.mkdirs()
         dist.exec.exec { commandLine("ditto", signed.get().asFile.absolutePath, staging.resolve("$appName.app").path) }
         Files.createSymbolicLink(staging.resolve("Applications").toPath(), File("/Applications").toPath())
@@ -705,6 +743,8 @@ val distDmg = tasks.register("distDmg") {
         image.delete()
         output(dist.exec, "diskutil", "image", "create", "from", "--format", "ULFO", "--volumeName", appName,
             staging.path, image.absolutePath)
+        // No link to Applications is left lying in the build folder.
+        deleteFolder(staging, dist.fs)
         val identity = signingIdentity.get()
         if (identity != "-") {
             output(dist.exec, "codesign", "--force", "--timestamp", "--sign", identity, image.absolutePath)
