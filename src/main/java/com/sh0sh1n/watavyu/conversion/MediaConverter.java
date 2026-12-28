@@ -48,7 +48,7 @@ public final class MediaConverter {
             return made;
         }
         MediaInfo info = Ffmpeg.inspect(original);
-        if (info.video() == null && info.audio() == null) {
+        if (info.video() == null && info.audio().isEmpty()) {
             throw new ConversionException(original, "it has no video or sound.");
         }
         if (info.durationMillis() > 0) {

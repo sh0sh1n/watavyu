@@ -34,6 +34,7 @@ The aim is a smaller app whose every feature was chosen on purpose, with a moder
 Newest first. (owner) marks product decisions; the rest are engineering choices that can be revisited with reason.
 
 - **2026-12-27 (owner): more video formats, by converting what the player cannot play** (F18). The playback engine keeps to H.264 and HEVC in MP4 and QuickTime, which it plays exactly and without conversion. The same codecs in another container are repackaged without loss; anything else becomes HEVC in MP4 at the same size and frame times, at high quality rather than losslessly.
+  - A recording's sound tracks play mixed together, as there is no choosing between them.
   - Conversion starts without asking, and the clip shows its progress. Originals are never changed, and the project file names the original.
   - Copies live in `~/Library/Caches/Watavyu`, keyed by the original's path, size and modification time and the conversion's settings, are made again if gone, and are deleted after 90 days unused.
   - ffmpeg ships in the app as a separate signed program, built from source under the LGPL and with `--disable-network`, which costs nothing and makes it smaller.

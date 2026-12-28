@@ -122,6 +122,19 @@ public class MediaConverterTest {
         }
     }
 
+    /** Such as a microphone each for a parent and a child. The player mixes the tracks that are on. */
+    @Test
+    public void everySoundTrackIsKeptAndOn() throws Exception {
+        File original = fixture("two-microphones.mkv");
+        assertEquals(ffprobe(original, "-select_streams", "a", "-show_entries",
+            "stream=codec_name:stream_disposition=default"), List.of("aac,1", "opus,0"), "the second is off");
+
+        File copy = converter.playableCopy(original, percent -> { });
+
+        assertEquals(ffprobe(copy, "-select_streams", "a", "-show_entries",
+            "stream=codec_name:stream_disposition=default"), List.of("aac,1", "aac,1"));
+    }
+
     @Test
     public void aCopyIsMadeOnceAndTheOriginalIsLeftAlone() throws Exception {
         File original = folder.resolve("a session: 1.avi").toFile();

@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Pattern;
 
 /**
@@ -12,9 +14,9 @@ import java.util.regex.Pattern;
  * @param container      FFmpeg's name for its format, such as {@code matroska,webm}
  * @param durationMillis its length, 0 if it does not say
  * @param video          its picture, or null for audio alone
- * @param audio          its sound, or null for none
+ * @param audio          its sound tracks, in order; empty for none
  */
-record MediaInfo(String container, long durationMillis, Video video, Audio audio) {
+record MediaInfo(String container, long durationMillis, Video video, List<Audio> audio) {
 
     /** Pixel formats of more than 8 bits, such as {@code yuv420p10le}. */
     private static final Pattern DEEP = Pattern.compile(".*(9|1[0-6])(le|be)");
@@ -39,12 +41,16 @@ record MediaInfo(String container, long durationMillis, Video video, Audio audio
     }
 
     /**
-     * The sound's stream.
+     * A sound track's stream.
      *
      * @param index its place among the file's streams
      * @param codec FFmpeg's name for its codec, such as {@code aac}
      */
     record Audio(int index, String codec) {
+    }
+
+    MediaInfo {
+        audio = List.copyOf(audio);
     }
 
     MediaInfo withDuration(final long millis) {
@@ -55,19 +61,19 @@ record MediaInfo(String container, long durationMillis, Video video, Audio audio
     static MediaInfo parse(final String json) throws IOException {
         JsonNode root = MAPPER.readTree(json);
         Video video = null;
-        Audio audio = null;
+        List<Audio> audio = new ArrayList<>();
         for (JsonNode stream : root.path("streams")) {
             String type = stream.path("codec_type").asText();
             int index = stream.path("index").asInt();
-            // A codec FFmpeg does not know has no name; sound in one is passed over for the next.
+            // A codec FFmpeg does not know has no name; sound in one is passed over.
             String codec = stream.path("codec_name").asText("");
             // Cover art is a video stream of one picture, and not what the file is of.
             boolean picture = stream.path("disposition").path("attached_pic").asInt() == 1;
             if (video == null && type.equals("video") && !picture) {
                 video = new Video(index, codec, stream.path("pix_fmt").asText(""), stream.path("width").asInt(),
                     stream.path("height").asInt(), rate(stream.path("avg_frame_rate").asText("")));
-            } else if (audio == null && type.equals("audio") && !codec.isEmpty() && !codec.equals("unknown")) {
-                audio = new Audio(index, codec);
+            } else if (type.equals("audio") && !codec.isEmpty() && !codec.equals("unknown")) {
+                audio.add(new Audio(index, codec));
             }
         }
         JsonNode format = root.path("format");

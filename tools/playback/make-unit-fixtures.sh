@@ -61,5 +61,9 @@ ffmpeg -v error -y "${moving[@]}" "${tone[@]}" -t 1.2 -vf "select='lt(n,6)+not(m
 ffmpeg -v error -y -f lavfi -i "testsrc2=size=321x240:rate=25" -frames:v 5 -c:v ffv1 -pix_fmt yuv422p10le \
     "${bare[@]}" "$out/deep.mkv"
 ffmpeg -v error -y "${tone[@]}" -t 0.5 -c:a libopus -b:a 32k "${bare[@]}" "$out/tone.ogg"
+# Two sound tracks in different codecs, the second marked as off.
+ffmpeg -v error -y "${moving[@]}" "${tone[@]}" -f lavfi -i "sine=frequency=1500:sample_rate=48000" -t 0.5 \
+    -map 0 -map 1 -map 2 -c:v mpeg4 -q:v 12 -c:a:0 aac -c:a:1 libopus -b:a 32k -disposition:a:0 default \
+    -disposition:a:1 0 "${bare[@]}" "$out/two-microphones.mkv"
 
 ls -l "$out"
