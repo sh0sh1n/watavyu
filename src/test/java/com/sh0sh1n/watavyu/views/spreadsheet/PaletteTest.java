@@ -12,7 +12,7 @@ import org.testng.annotations.Test;
 import java.awt.Color;
 
 /**
- * The palettes keep the contrast the long-session look was designed to (AGENTS.md › Decisions, U5): values at
+ * The palettes keep the contrast the long-session look was designed to (AGENTS.md › Decisions, 2026-10-29): values at
  * 10–12.5:1, softer for times and ordinals, coloured marks that are still seen, no pure black or white behind the
  * cells, and a cell in play lifted rather than filled.
  */

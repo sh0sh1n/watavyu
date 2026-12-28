@@ -3,7 +3,7 @@ package com.sh0sh1n.watavyu.views.spreadsheet;
 import java.awt.Color;
 
 /**
- * The colours of the application, one palette per macOS appearance (AGENTS.md › Decisions, U5). Paper, a light grey
+ * The colours of the application, one palette per macOS appearance (AGENTS.md › Decisions, 2026-10-29). Paper, a light grey
  * well below screen white, is for lit rooms; Graphite is its dark twin for dim ones. Greys carry everything except
  * meaning: the accent marks the needle and the cell in play, the selection marks what is selected, and the warning
  * marks cells whose times are out of order. {@code PaletteTest} pins the contrast each pair must keep.
