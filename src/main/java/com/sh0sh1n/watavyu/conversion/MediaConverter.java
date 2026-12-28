@@ -1,0 +1,89 @@
+package com.sh0sh1n.watavyu.conversion;
+
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.concurrent.Semaphore;
+import java.util.function.IntConsumer;
+
+/**
+ * Makes media the player cannot play into copies it can, each made once and kept in the {@link ConversionCache}. The
+ * original is only read. One copy is made at a time, as one conversion already uses all of the video hardware.
+ */
+public final class MediaConverter {
+
+    /** Room left on the disk for everything else. */
+    private static final long RESERVE_BYTES = 500_000_000;
+
+    private static final Logger logger = LogManager.getLogger(MediaConverter.class);
+
+    /** Held while a copy is made, by whichever converter makes it. Those waiting go in order. */
+    private static final Semaphore TURN = new Semaphore(1, true);
+
+    private final ConversionCache cache;
+
+    /** Makes a converter that keeps its copies in that cache. */
+    public MediaConverter(final ConversionCache cache) {
+        this.cache = cache;
+    }
+
+    /**
+     * Returns a playable copy of a media file, making it if there is none. Blocks for as long as that takes, minutes
+     * for a long recording; interrupting the thread stops it and leaves nothing behind.
+     *
+     * @param original the media file
+     * @param progress told how much of the copy is made, from 0 to 100, on another thread
+     * @throws ConversionException if the file cannot be read or converted
+     */
+    public File playableCopy(final File original, final IntConsumer progress)
+            throws ConversionException, InterruptedException {
+        File made = cache.find(original);
+        if (made != null) {
+            return made;
+        }
+        MediaInfo info = Ffmpeg.inspect(original);
+        if (info.video() == null && info.audio() == null) {
+            throw new ConversionException(original, "it has no video or sound.");
+        }
+        progress.accept(0);
+        TURN.acquire();
+        try {
+            // Another clip of the same file may have had its turn first.
+            made = cache.find(original);
+            return made != null ? made : make(original, info, progress);
+        } catch (IOException e) {
+            throw new ConversionException(original, "its converted copy could not be written (" + e.getMessage() + ").",
+                e);
+        } finally {
+            TURN.release();
+        }
+    }
+
+    private File make(final File original, final MediaInfo info, final IntConsumer progress)
+            throws IOException, ConversionException, InterruptedException {
+        // Named before it is read, so a file changed meanwhile does not pass for the one converted.
+        Path copy = cache.copyOf(original);
+        Path unfinished = cache.begin(original);
+        long needed = Recipe.roomNeeded(info, original.length()) + RESERVE_BYTES;
+        if (cache.room() < needed) {
+            throw new ConversionException(original, "converting it needs about " + (needed / 1_000_000_000 + 1)
+                + " GB free on this Mac's disk.");
+        }
+        try {
+            long start = System.nanoTime();
+            Ffmpeg.convert(original, Recipe.options(info), unfinished, millis -> {
+                if (info.durationMillis() > 0) {
+                    progress.accept((int) Math.max(0, Math.min(100, millis * 100 / info.durationMillis())));
+                }
+            });
+            logger.info("Converted " + original + " in " + (System.nanoTime() - start) / 1_000_000 + " ms to " + copy);
+            return cache.finish(unfinished, copy);
+        } finally {
+            Files.deleteIfExists(unfinished);
+        }
+    }
+}
