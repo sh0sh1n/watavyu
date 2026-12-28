@@ -17,6 +17,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
@@ -152,6 +153,35 @@ public class MediaConverterTest {
         assertEquals(error.getMessage(),
             "Cannot open notes.avi: it is not a media file Watavyu can read, or it is damaged.");
         assertFalse(Files.exists(cacheFolder));
+    }
+
+    /** ffmpeg makes what it can of a file cut short, and calls it done. */
+    @Test
+    public void aCopyMissingPartOfTheRecordingIsRefused() throws Exception {
+        File cut = fixture("cut-short.mkv");
+
+        ConversionException error = expectThrows(ConversionException.class,
+            () -> converter.playableCopy(cut, percent -> { }));
+
+        assertTrue(error.getMessage().startsWith("Cannot open cut-short.mkv: only the first "), error.getMessage());
+        assertTrue(error.getMessage().contains(" of its 5 seconds could be read"), error.getMessage());
+    }
+
+    /** A browser's recording does not say how long it is; the clip still has its length and progress. */
+    @Test
+    public void mediaThatDoesNotSayItsLengthIsMeasured() throws Exception {
+        AtomicLong length = new AtomicLong();
+        converter.playableCopy(fixture("live.webm"), new ConversionListener() {
+            @Override
+            public void progressed(final int percent) {
+            }
+
+            @Override
+            public void inspected(final long durationMillis) {
+                length.set(durationMillis);
+            }
+        });
+        assertEquals(length.get(), 967, "the start of its last frame, of 30 at 30 fps");
     }
 
     @Test

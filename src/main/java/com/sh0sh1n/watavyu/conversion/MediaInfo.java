@@ -47,6 +47,10 @@ record MediaInfo(String container, long durationMillis, Video video, Audio audio
     record Audio(int index, String codec) {
     }
 
+    MediaInfo withDuration(final long millis) {
+        return new MediaInfo(container, millis, video, audio);
+    }
+
     /** Reads the JSON that {@code ffprobe -show_format -show_streams} prints. */
     static MediaInfo parse(final String json) throws IOException {
         JsonNode root = MAPPER.readTree(json);
@@ -55,14 +59,14 @@ record MediaInfo(String container, long durationMillis, Video video, Audio audio
         for (JsonNode stream : root.path("streams")) {
             String type = stream.path("codec_type").asText();
             int index = stream.path("index").asInt();
-            // A codec FFmpeg does not know has no name.
+            // A codec FFmpeg does not know has no name; sound in one is passed over for the next.
             String codec = stream.path("codec_name").asText("");
             // Cover art is a video stream of one picture, and not what the file is of.
             boolean picture = stream.path("disposition").path("attached_pic").asInt() == 1;
             if (video == null && type.equals("video") && !picture) {
                 video = new Video(index, codec, stream.path("pix_fmt").asText(""), stream.path("width").asInt(),
                     stream.path("height").asInt(), rate(stream.path("avg_frame_rate").asText("")));
-            } else if (audio == null && type.equals("audio")) {
+            } else if (audio == null && type.equals("audio") && !codec.isEmpty() && !codec.equals("unknown")) {
                 audio = new Audio(index, codec);
             }
         }

@@ -43,6 +43,13 @@ ffmpeg -v error -y "${moving[@]}" "${tone[@]}" -t 0.4 -c:v mpeg4 -bf 2 -q:v 12 -
 ffmpeg -v error -y -i "$out/av1.mkv" -c copy "${bare[@]}" "$out/av1.mp4"
 ffmpeg -v error -y -i "$out/cfr-bframes.mp4" -c copy -movflags +frag_keyframe+empty_moov+default_base_moof \
     "${bare[@]}" "$out/fragmented.mp4"
+# Says it is five seconds long, and holds about half of them.
+ffmpeg -v error -y -f lavfi -i "testsrc2=size=160x120:rate=10" -t 5 -c:v mpeg4 -q:v 12 "${bare[@]}" "$out/whole.mkv"
+head -c 36000 "$out/whole.mkv" > "$out/cut-short.mkv"
+rm "$out/whole.mkv"
+# A second that does not say how long it is, as a browser records.
+ffmpeg -v error -y "${moving[@]}" -frames:v 30 -c:v libvpx-vp9 -deadline realtime -cpu-used 8 -crf 60 -b:v 0 \
+    "${bare[@]}" -live 1 "$out/live.webm"
 # Interlaced, its pixels 10:11 as an NTSC camcorder's are.
 ffmpeg -v error -y -f lavfi -i "testsrc2=size=352x240:rate=30000/1001" "${tone[@]}" -t 0.4 -vf "setfield=tff,setsar=10/11" \
     -c:v mpeg2video -flags:v +ildct+ilme -q:v 12 -c:a mp2 -b:a 64k "${bare[@]}" -flags:v +ildct+ilme+bitexact "$out/interlaced.mpg"

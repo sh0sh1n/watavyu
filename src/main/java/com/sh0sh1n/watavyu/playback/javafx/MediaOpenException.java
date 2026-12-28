@@ -25,8 +25,21 @@ import java.util.concurrent.TimeoutException;
  */
 public final class MediaOpenException extends RuntimeException {
 
+    /** Whether the player does not play the file's format, so that a converted copy may open. */
+    private final boolean unsupported;
+
     MediaOpenException(final String message, final Throwable cause) {
+        this(message, cause, false);
+    }
+
+    private MediaOpenException(final String message, final Throwable cause, final boolean unsupported) {
         super(message, cause);
+        this.unsupported = unsupported;
+    }
+
+    /** Returns whether the player does not play the file's format, so that a converted copy may open. */
+    public boolean isUnsupported() {
+        return unsupported;
     }
 
     /** Returns an exception describing why the player rejected the file, from the failure of its opening. */
@@ -42,7 +55,8 @@ public final class MediaOpenException extends RuntimeException {
                                             final Throwable cause) {
         return switch (type) {
             case MEDIA_UNSUPPORTED, UNKNOWN -> new MediaOpenException(
-                    "Cannot open " + name + ": its video or sound is in a format the player does not support.", cause);
+                    "Cannot open " + name + ": its video or sound is in a format the player does not support.",
+                    cause, true);
             case MEDIA_CORRUPTED, MEDIA_INACCESSIBLE, MEDIA_UNAVAILABLE -> new MediaOpenException(
                     "Cannot open " + name + ": the file could not be read (" + detail + ").", cause);
             default -> new MediaOpenException("Cannot open " + name + ": " + detail, cause);

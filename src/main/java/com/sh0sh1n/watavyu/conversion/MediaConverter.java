@@ -15,6 +15,9 @@ import java.util.concurrent.Semaphore;
  */
 public final class MediaConverter {
 
+    /** How much shorter than its original a copy may be, in milliseconds, when ffmpeg met an error. */
+    private static final long SHORTFALL_MILLIS = 1_000;
+
     /** Room left on the disk for everything else. */
     private static final long RESERVE_BYTES = 500_000_000;
 
@@ -65,6 +68,31 @@ public final class MediaConverter {
         }
     }
 
+    /**
+     * Deletes the copy of a media file, as one the player could not open, so it is made again next time.
+     */
+    public void discard(final File original) {
+        try {
+            Files.deleteIfExists(cache.copyOf(original));
+        } catch (IOException e) {
+            logger.warn("Cannot delete the copy of " + original, e);
+        }
+    }
+
+    /**
+     * Refuses a copy that ends before its original does. After a read error, as when a network volume goes away,
+     * ffmpeg finishes the copy with what it has and calls it done.
+     */
+    private static void requireWhole(final File original, final MediaInfo info, final Path copy)
+            throws ConversionException, InterruptedException {
+        long copied = Ffmpeg.inspect(copy.toFile()).durationMillis();
+        if (copied < info.durationMillis() - SHORTFALL_MILLIS) {
+            throw new ConversionException(original, "only the first " + copied / 1000 + " of its "
+                + info.durationMillis() / 1000 + " seconds could be read. It may be damaged, or its disk may have "
+                + "been disconnected.");
+        }
+    }
+
     private File make(final File original, final MediaInfo info, final ConversionListener listener)
             throws IOException, ConversionException, InterruptedException {
         // Named before it is read, so a file changed meanwhile does not pass for the one converted.
@@ -77,11 +105,14 @@ public final class MediaConverter {
         }
         try {
             long start = System.nanoTime();
-            Ffmpeg.convert(original, Recipe.options(info), unfinished, millis -> {
+            boolean clean = Ffmpeg.convert(original, Recipe.options(info), unfinished, millis -> {
                 if (info.durationMillis() > 0) {
                     listener.progressed((int) Math.max(0, Math.min(100, millis * 100 / info.durationMillis())));
                 }
             });
+            if (!clean) {
+                requireWhole(original, info, unfinished);
+            }
             logger.info("Converted " + original + " in " + (System.nanoTime() - start) / 1_000_000 + " ms to " + copy);
             return cache.finish(unfinished, copy);
         } finally {

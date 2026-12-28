@@ -80,11 +80,21 @@ final class FxPlaybackEngine implements PlaybackEngine {
      * @throws MediaOpenException If the file is unsupported, unreadable or too slow to load.
      */
     static FxPlaybackEngine open(final File file, final long timeoutSeconds) {
+        return open(file, file, timeoutSeconds);
+    }
+
+    /**
+     * Opens a file as {@link #open(File, long)} does.
+     *
+     * @param file     the media file as the user knows it, which messages name
+     * @param playable what to play: the file, or its converted copy
+     */
+    static FxPlaybackEngine open(final File file, final File playable, final long timeoutSeconds) {
         JavaFxToolkit.requireBackgroundThread();
         JavaFxToolkit.ensureStarted();
         PlayableName name;
         try {
-            name = PlayableName.of(file);
+            name = PlayableName.of(playable);
         } catch (IOException e) {
             throw new MediaOpenException("Cannot open " + file.getName() + ": " + e.getMessage(), e);
         }

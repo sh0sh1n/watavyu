@@ -53,6 +53,14 @@ public class RecipeTest {
     }
 
     @Test
+    public void soundInAnUnknownCodecIsPassedOver() throws Exception {
+        MediaInfo info = MediaInfo.parse("""
+            {"streams": [{"index": 0, "codec_type": "audio"},
+              {"index": 1, "codec_type": "audio", "codec_name": "pcm_s16le"}], "format": {}}""");
+        assertEquals(info.audio(), new MediaInfo.Audio(1, "pcm_s16le"));
+    }
+
+    @Test
     public void aPicturesDetailsAreRead() throws Exception {
         MediaInfo info = MediaInfo.parse("""
             {"streams": [{"index": 3, "codec_type": "video", "codec_name": "prores", "pix_fmt": "yuv422p10le",

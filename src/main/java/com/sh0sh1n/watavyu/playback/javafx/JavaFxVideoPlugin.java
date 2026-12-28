@@ -78,7 +78,7 @@ public final class JavaFxVideoPlugin {
      */
     public static StreamViewer open(final Identifier identifier, final File sourceFile, final File playableFile,
                                     final Frame parent, final ClockTimer clockTimer, final boolean modal) {
-        FxPlaybackEngine engine = FxPlaybackEngine.open(playableFile, OPEN_TIMEOUT_SECONDS);
+        FxPlaybackEngine engine = FxPlaybackEngine.open(sourceFile, playableFile, OPEN_TIMEOUT_SECONDS);
         boolean opened = false;
         try {
             // Audio has no frames: positions keep to an assumed rate, and frame stepping is off.

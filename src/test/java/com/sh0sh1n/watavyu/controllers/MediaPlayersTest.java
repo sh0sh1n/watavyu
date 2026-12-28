@@ -824,4 +824,19 @@ public class MediaPlayersTest {
         players.close();
         assertEquals(cancelled, List.of("a.avi", "b.avi"));
     }
+
+    /** A clip that finishes converting after its tab was left shows no window until the tab is chosen again. */
+    @Test
+    public void aPlayerThatOpensInATabLeftMeanwhileStaysHidden() throws Exception {
+        pending = new ArrayList<>();
+        addClip(dataStore.createMediaColumn("media_1"), 0, "a.avi");
+        players.setShowing(false);
+
+        StreamViewer player = player(pending.get(0).getArgument(0), pending.get(0).getArgument(1));
+        pending.get(0).<Consumer<StreamViewer>>getArgument(3).accept(player);
+        verify(player, never()).setViewerVisible(true);
+
+        players.setShowing(true);
+        verify(player).setViewerVisible(true);
+    }
 }

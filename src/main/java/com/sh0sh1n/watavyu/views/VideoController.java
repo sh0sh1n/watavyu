@@ -255,8 +255,9 @@ public final class VideoController implements ClockListener {
             final StreamViewer streamViewer;
             try {
                 logger.debug("Open video " + file);
-                File playable = opening.playableFile(file, onEdt(conversion));
-                streamViewer = JavaFxVideoPlugin.open(id, file, playable, owner, clockTimer, false);
+                streamViewer = opening.open(file,
+                    playable -> JavaFxVideoPlugin.open(id, file, playable, owner, clockTimer, false),
+                    onEdt(conversion));
             } catch (Throwable t) {
                 if (opening.isCancelled()) {
                     logger.info("Cancelled opening " + file);

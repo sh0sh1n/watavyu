@@ -96,6 +96,9 @@ public final class MediaPlayers implements DataStoreListener, ClockTimer.ClockLi
     /** Clips whose players are opening, each with a token for the opening; a player whose token is gone is stale. */
     private final Map<Cell, Object> opening = new HashMap<>();
 
+    /** Whether this spreadsheet's windows show, for players that open later ({@link #setShowing}). */
+    private boolean windowsShow = true;
+
     /** What cancels the opening of each clip in {@link #opening}, stopping its conversion. */
     private final Map<Cell, Runnable> cancels = new HashMap<>();
 
@@ -212,6 +215,7 @@ public final class MediaPlayers implements DataStoreListener, ClockTimer.ClockLi
      * @param showing whether the windows show
      */
     public void setShowing(final boolean showing) {
+        windowsShow = showing;
         players.forEach((clip, player) -> player.setViewerVisible(showing && !clip.getColumn().isHidden()));
     }
 
@@ -357,7 +361,8 @@ public final class MediaPlayers implements DataStoreListener, ClockTimer.ClockLi
             clip.setClip(clip.getClip().withDetails(Math.max(0, player.getDuration()),
                 video ? exact(player.getFramesPerSecond()) : 0, video ? size.width : 0, video ? size.height : 0));
             refresh(column);
-            player.setViewerVisible(!column.isHidden());
+            // A conversion can take minutes, and the tab may have been left meanwhile.
+            player.setViewerVisible(windowsShow && !column.isHidden());
         }, () -> {
             if (!token.equals(opening.get(clip))) {
                 return;
