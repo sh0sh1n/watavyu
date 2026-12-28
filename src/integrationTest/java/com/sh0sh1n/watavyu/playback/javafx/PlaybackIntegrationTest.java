@@ -45,7 +45,6 @@ public class PlaybackIntegrationTest {
     private static final long SEEK_TIMEOUT_MILLIS = 2_000;
 
     private File mp4;
-    private File mov;
     private File m4a;
     private FxPlaybackEngine engine;
     private JavaFxPlayback playback;
@@ -57,14 +56,13 @@ public class PlaybackIntegrationTest {
         String ffmpeg = findFfmpeg();
         File dir = new File(System.getProperty("fixtureDir", "build/playback-fixtures"));
         mp4 = new File(dir, "barcode-10s.mp4");
-        mov = new File(dir, "barcode-10s.mov");
         m4a = new File(dir, "tone-4s.m4a");
         if (!m4a.isFile()) {
             dir.mkdirs();
             run(ffmpeg, "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=4",
                     "-c:a", "aac", "-b:a", "128k", m4a.getPath());
         }
-        if (!mp4.isFile() || !mov.isFile()) {
+        if (!mp4.isFile()) {
             dir.mkdirs();
             String barcode = "color=c=black:s=1024x64:r=" + FPS
                     + ",format=gray,geq=lum='if(bitand(N\\,pow(2\\,floor(X/64)))\\,255\\,0)'";
@@ -77,12 +75,11 @@ public class PlaybackIntegrationTest {
                     "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
                     "-g", Integer.toString(FPS), "-keyint_min", Integer.toString(FPS), "-sc_threshold", "0",
                     "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", mp4.getPath());
-            run(ffmpeg, "-v", "error", "-y", "-i", mp4.getPath(), "-c", "copy", mov.getPath());
         }
         JavaFxToolkit.ensureStarted();
     }
 
-    private static String findFfmpeg() {
+    static String findFfmpeg() {
         for (String candidate : Arrays.asList("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg")) {
             if (new File(candidate).canExecute()) {
                 return candidate;
@@ -96,7 +93,7 @@ public class PlaybackIntegrationTest {
         throw new SkipException("ffmpeg is needed to generate the playback fixture");
     }
 
-    private static void run(final String... command) throws IOException, InterruptedException {
+    static void run(final String... command) throws IOException, InterruptedException {
         Process process = new ProcessBuilder(command).inheritIO().start();
         if (process.waitFor() != 0) {
             throw new IOException("Command failed: " + String.join(" ", command));
@@ -518,13 +515,6 @@ public class PlaybackIntegrationTest {
 
         assertTrue(playback.isDisposed());
         assertFalse(playback.isPlaying());
-    }
-
-    @Test
-    public void quickTimeContainerIsRejectedWithARemuxHint() {
-        MediaOpenException error = expectThrows(MediaOpenException.class, () -> FxPlaybackEngine.open(mov, 30));
-
-        assertTrue(error.getMessage().contains("-c copy"), error.getMessage());
     }
 
     @Test

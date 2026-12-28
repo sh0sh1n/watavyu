@@ -42,13 +42,73 @@ public final class Mp4FrameTable {
      * @throws IOException If the file is not readable or has no usable video sample table.
      */
     public static FrameIndex read(final File file) throws IOException {
+        return readMovie(readMoov(file));
+    }
+
+    /**
+     * Reads which codec an MP4 or QuickTime file's first video track is in.
+     *
+     * @return its four-character code, such as {@code avc1} for H.264, or null if the file has no video track
+     * @throws IOException If the file is not readable or not an MP4 or QuickTime file.
+     */
+    public static String readVideoCodec(final File file) throws IOException {
+        for (Box box : children(readMoov(file))) {
+            if (box.type.equals("trak")) {
+                Box mdia = child(box.payload, "mdia");
+                Box stbl = mdia == null ? null : videoSampleTable(mdia);
+                Box stsd = stbl == null ? null : child(stbl.payload, "stsd");
+                // Version and flags, the number of entries, then the first entry: its size and its code.
+                if (stsd != null && stsd.payload.limit() >= 16) {
+                    return fourCc(stsd.payload, 12);
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Reads how far an MP4 or QuickTime file's first video track is to be turned to stand upright, as a phone held
+     * upright records its frames on their side.
+     *
+     * @return quarter turns clockwise, from 0 to 3; 0 if the file has no video track or an angle in between
+     * @throws IOException If the file is not readable or not an MP4 or QuickTime file.
+     */
+    public static int readQuarterTurns(final File file) throws IOException {
+        for (Box box : children(readMoov(file))) {
+            Box mdia = box.type.equals("trak") ? child(box.payload, "mdia") : null;
+            Box tkhd = mdia == null || videoSampleTable(mdia) == null ? null : child(box.payload, "tkhd");
+            if (tkhd != null) {
+                // The display matrix, whose first two numbers are where the picture's x axis points.
+                int matrix = tkhd.payload.get(0) == 1 ? 52 : 40;
+                int across = Integer.signum(tkhd.payload.getInt(matrix));
+                int down = Integer.signum(tkhd.payload.getInt(matrix + 4));
+                if (across != 0 && down != 0) {
+                    return 0;
+                }
+                return down == 0 ? (across < 0 ? 2 : 0) : (down > 0 ? 1 : 3);
+            }
+        }
+        return 0;
+    }
+
+    private static ByteBuffer readMoov(final File file) throws IOException {
         try (RandomAccessFile in = new RandomAccessFile(file, "r")) {
             ByteBuffer moov = findTopLevelBox(in, "moov");
             if (moov == null) {
                 throw new IOException("No moov box in " + file.getName());
             }
-            return readMovie(moov);
+            return moov;
         }
+    }
+
+    /** Returns the sample table of a track's media, or null if it is not video or has none. */
+    private static Box videoSampleTable(final Box mdia) {
+        Box hdlr = child(mdia.payload, "hdlr");
+        if (hdlr == null || !fourCc(hdlr.payload, 8).equals("vide")) {
+            return null;
+        }
+        Box minf = child(mdia.payload, "minf");
+        return minf == null ? null : child(minf.payload, "stbl");
     }
 
     static FrameIndex readMovie(final ByteBuffer moov) throws IOException {
@@ -71,14 +131,12 @@ public final class Mp4FrameTable {
 
     private static FrameIndex readVideoTrack(final ByteBuffer trak, final long movieTimescale) throws IOException {
         Box mdia = child(trak, "mdia");
-        Box hdlr = mdia == null ? null : child(mdia.payload, "hdlr");
-        if (hdlr == null || !fourCc(hdlr.payload, 8).equals("vide")) {
+        Box stbl = mdia == null ? null : videoSampleTable(mdia);
+        if (stbl == null) {
             return null;
         }
         Box mdhd = child(mdia.payload, "mdhd");
-        Box minf = child(mdia.payload, "minf");
-        Box stbl = minf == null ? null : child(minf.payload, "stbl");
-        Box stts = stbl == null ? null : child(stbl.payload, "stts");
+        Box stts = child(stbl.payload, "stts");
         if (mdhd == null || stts == null) {
             return null;
         }

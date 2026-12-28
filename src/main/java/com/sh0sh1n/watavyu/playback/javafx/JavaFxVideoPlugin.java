@@ -31,15 +31,15 @@ import java.util.List;
 import java.util.concurrent.ExecutionException;
 
 /**
- * Video playback through OpenJFX Media, the only video player. Accepts only the containers OpenJFX documents for
- * H.264/AAC; QuickTime .mov is rejected by the player and must be remuxed to MP4.
+ * Video playback through OpenJFX Media, the only video player. Accepts MP4 and QuickTime video in the codecs it shows
+ * ({@link VideoCodecs}), and audio.
  */
 public final class JavaFxVideoPlugin {
 
     private static final Logger logger = LogManager.getLogger(JavaFxVideoPlugin.class);
 
-    /** The extensions of the media files the player opens: video in MP4, and audio that OpenJFX plays on macOS. */
-    public static final List<String> MEDIA_EXTENSIONS = List.of("mp4", "m4v", "m4a", "mp3", "wav", "aif", "aiff");
+    /** The extensions of the media files the player opens: video in MP4 and QuickTime, and audio that OpenJFX plays on macOS. */
+    public static final List<String> MEDIA_EXTENSIONS = List.of("mp4", "m4v", "mov", "m4a", "mp3", "wav", "aif", "aiff");
 
     /** The files the player opens, for file choosers. */
     public static final FileFilter VIDEO_FILE_FILTER =
@@ -62,6 +62,7 @@ public final class JavaFxVideoPlugin {
      */
     public static StreamViewer open(final Identifier identifier, final File sourceFile, final Frame parent,
                                     final ClockTimer clockTimer, final boolean modal) {
+        requireShownCodec(sourceFile);
         FxPlaybackEngine engine = FxPlaybackEngine.open(sourceFile, OPEN_TIMEOUT_SECONDS);
         boolean opened = false;
         try {
@@ -69,8 +70,10 @@ public final class JavaFxVideoPlugin {
             FrameIndex frames = engine.width() > 0
                     ? readFrames(sourceFile, engine.durationMillis())
                     : FrameIndex.assumed(FALLBACK_FRAMES_PER_SECOND, engine.durationMillis());
+            int quarterTurns = engine.width() > 0 ? readQuarterTurns(sourceFile) : 0;
             StreamViewer viewer = JavaFxToolkit.onEdtAndWait(
-                    () -> new JavaFxVideoViewer(identifier, sourceFile, parent, clockTimer, modal, engine, frames));
+                    () -> new JavaFxVideoViewer(identifier, sourceFile, parent, clockTimer, modal, engine, frames,
+                            quarterTurns));
             opened = true;
             return viewer;
         } catch (ExecutionException e) {
@@ -94,6 +97,30 @@ public final class JavaFxVideoPlugin {
         String name = file.getName().toLowerCase(Locale.ROOT);
         int dot = name.lastIndexOf('.');
         return dot >= 0 && MEDIA_EXTENSIONS.contains(name.substring(dot + 1));
+    }
+
+    /** Refuses a video in a codec that would open and show no picture. */
+    private static void requireShownCodec(final File file) {
+        String codec;
+        try {
+            codec = Mp4FrameTable.readVideoCodec(file);
+        } catch (IOException | RuntimeException e) {
+            // Not an MP4 or QuickTime file, as most audio is not, or a broken one: the player says what is wrong.
+            logger.debug("No video codec read from " + file, e);
+            return;
+        }
+        if (codec != null && !VideoCodecs.isShown(codec)) {
+            throw MediaOpenException.codecNotShown(file, codec);
+        }
+    }
+
+    private static int readQuarterTurns(final File file) {
+        try {
+            return Mp4FrameTable.readQuarterTurns(file);
+        } catch (IOException | RuntimeException e) {
+            logger.warn("Cannot read which way up " + file + " is; showing it as stored", e);
+            return 0;
+        }
     }
 
     static FrameIndex readFrames(final File file, final double durationMillis) {
