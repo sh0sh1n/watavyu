@@ -12,9 +12,11 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.LongConsumer;
 
@@ -31,12 +33,17 @@ final class Ffmpeg {
 
     private static final Logger logger = LogManager.getLogger(Ffmpeg.class);
 
-    /** The programs running now, which end with the app. */
-    private static final Set<Process> RUNNING = ConcurrentHashMap.newKeySet();
+    /** Guards what follows. */
+    private static final Object LOCK = new Object();
+
+    /** The programs running now, each with the file it writes, if it does. They end with the app. */
+    private static final Map<Process, Optional<Path>> RUNNING = new HashMap<>();
+
+    /** Whether the app is quitting, so that nothing more is started. */
+    private static boolean quitting;
 
     static {
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> RUNNING.forEach(Process::destroyForcibly),
-            "stop-ffmpeg"));
+        Runtime.getRuntime().addShutdownHook(new Thread(Ffmpeg::quit, "stop-ffmpeg"));
     }
 
     private Ffmpeg() {
@@ -55,15 +62,29 @@ final class Ffmpeg {
         StringBuilder json = new StringBuilder();
         try {
             Ended ended = run(List.of(program("ffprobe"), "-v", "error", "-show_format", "-show_streams", "-of", "json",
-                file.getAbsolutePath()), line -> json.append(line).append('\n'));
+                file.getAbsolutePath()), Optional.empty(), line -> json.append(line).append('\n'));
             if (ended.status() != 0) {
                 logger.warn("ffprobe cannot read " + file + ": " + ended.errors());
                 throw new ConversionException(file, "it is not a media file Watavyu can read, or it is damaged.");
             }
-            return MediaInfo.parse(json.toString());
+            MediaInfo info = MediaInfo.parse(json.toString());
+            return info.durationMillis() > 0 ? info : info.withDuration(lastMoment(file));
         } catch (IOException e) {
             throw new ConversionException(file, "it could not be inspected (" + e.getMessage() + ").", e);
         }
+    }
+
+    /** Finds how long media is that does not say, as a browser's recording, by reading through it to its end. */
+    private static long lastMoment(final File file) throws IOException, InterruptedException {
+        AtomicReference<Double> last = new AtomicReference<>(0.0);
+        run(List.of(program("ffprobe"), "-v", "error", "-show_entries", "packet=pts_time", "-of", "csv=p=0",
+            file.getAbsolutePath()), Optional.empty(), line -> {
+                String time = line.split(",", 2)[0];
+                if (!time.isEmpty() && Character.isDigit(time.charAt(0))) {
+                    last.accumulateAndGet(Double.valueOf(time), Math::max);
+                }
+            });
+        return Math.round(last.get() * 1000);
     }
 
     /**
@@ -71,8 +92,9 @@ final class Ffmpeg {
      *
      * @param options  the options between the input and the output
      * @param progress told how far into the media it is, in milliseconds
+     * @return whether it read the whole file without an error; if not, it may have stopped short
      */
-    static void convert(final File from, final List<String> options, final Path to, final LongConsumer progress)
+    static boolean convert(final File from, final List<String> options, final Path to, final LongConsumer progress)
             throws ConversionException, InterruptedException {
         List<String> command = new ArrayList<>(List.of(program("ffmpeg"), "-nostdin", "-v", "error", "-nostats",
             "-progress", "pipe:1", "-y", "-i", from.getAbsolutePath()));
@@ -80,7 +102,7 @@ final class Ffmpeg {
         command.add(to.toString());
         logger.info("Convert " + from + ": " + String.join(" ", options));
         try {
-            Ended ended = run(command, line -> {
+            Ended ended = run(command, Optional.of(to), line -> {
                 // Its value is N/A until the first frame is written.
                 if (line.startsWith(PROGRESS) && line.length() > PROGRESS.length()
                         && Character.isDigit(line.charAt(PROGRESS.length()))) {
@@ -97,6 +119,7 @@ final class Ffmpeg {
             if (!ended.errors().isBlank()) {
                 logger.warn("ffmpeg converted " + from + " in spite of: " + ended.errors());
             }
+            return ended.errors().isBlank();
         } catch (IOException e) {
             throw new ConversionException(from, "it could not be converted (" + e.getMessage() + ").", e);
         }
@@ -106,14 +129,46 @@ final class Ffmpeg {
         return Path.of(System.getProperty(DIRECTORY_PROPERTY, ""), name).toString();
     }
 
+    /** Ends what is running as the app quits, and deletes what it had not finished writing. */
+    private static void quit() {
+        synchronized (LOCK) {
+            quitting = true;
+            RUNNING.forEach((process, output) -> {
+                process.destroyForcibly().onExit().join();
+                output.ifPresent(Ffmpeg::deleteUnfinished);
+            });
+        }
+    }
+
+    private static void deleteUnfinished(final Path file) {
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException e) {
+            // Cleared from the cache at a later launch (ConversionCache).
+            logger.warn("Cannot delete " + file, e);
+        }
+    }
+
+    /** Starts a command that writes that file, if any. */
+    private static Process start(final List<String> command, final Path errors, final Optional<Path> output)
+            throws IOException, InterruptedException {
+        synchronized (LOCK) {
+            if (quitting) {
+                throw new InterruptedException("The app is quitting");
+            }
+            Process process = new ProcessBuilder(command).redirectError(errors.toFile()).start();
+            RUNNING.put(process, output);
+            return process;
+        }
+    }
+
     /** Runs a command, handing over each line it prints as it comes. */
-    private static Ended run(final List<String> command, final Consumer<String> lines)
+    private static Ended run(final List<String> command, final Optional<Path> output, final Consumer<String> lines)
             throws IOException, InterruptedException {
         // Errors go to a file, so a program with many never waits for someone to read them.
         Path errors = Files.createTempFile("watavyu-ffmpeg", ".txt");
         try {
-            Process process = new ProcessBuilder(command).redirectError(errors.toFile()).start();
-            RUNNING.add(process);
+            Process process = start(command, errors, output);
             try {
                 Thread reader = Thread.ofVirtual().name("read-ffmpeg").start(() -> readLines(process, lines));
                 int status = process.waitFor();
@@ -121,7 +176,9 @@ final class Ffmpeg {
                 return new Ended(status, Files.readString(errors, StandardCharsets.ISO_8859_1));
             } finally {
                 process.destroyForcibly();
-                RUNNING.remove(process);
+                synchronized (LOCK) {
+                    RUNNING.remove(process);
+                }
             }
         } finally {
             Files.deleteIfExists(errors);

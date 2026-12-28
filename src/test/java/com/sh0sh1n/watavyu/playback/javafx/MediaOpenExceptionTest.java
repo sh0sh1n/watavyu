@@ -8,35 +8,14 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 
 import static org.testng.Assert.assertEquals;
-import static org.testng.Assert.assertTrue;
 
 public class MediaOpenExceptionTest {
 
     @Test
-    public void unsupportedFileTypesSayWhatPlays() {
-        String message = MediaOpenException.forMediaError("session.avi", MediaException.Type.MEDIA_UNSUPPORTED,
-                "media type not supported", null).getMessage();
-
-        assertTrue(message.startsWith("Cannot open session.avi: this file type is not supported."));
-        assertTrue(message.endsWith(MediaOpenException.SUPPORTED_FORMAT));
-    }
-
-    @Test
-    public void unsupportedMp4AndMovBlameTheCodec() {
-        for (String name : new String[]{"clip.MP4", "clip.mov"}) {
-            String message = MediaOpenException.forMediaError(name, MediaException.Type.MEDIA_UNSUPPORTED,
-                    "unsupported codec", null).getMessage();
-
-            assertTrue(message.contains("the video or audio codec is not supported"), message);
-        }
-    }
-
-    @Test
-    public void aCodecWithNoPictureIsNamed() {
-        assertTrue(MediaOpenException.codecNotShown(new File("clip.mp4"), "av01").getMessage()
-                .startsWith("Cannot open clip.mp4: its video is in a format Watavyu cannot show (AV1)."));
-        assertTrue(MediaOpenException.codecNotShown(new File("clip.mov"), "rle ").getMessage().contains("(rle)"),
-                "a codec without a known name goes by its code");
+    public void unsupportedMediaBlamesItsFormat() {
+        assertEquals(MediaOpenException.forMediaError("clip.mp4", MediaException.Type.MEDIA_UNSUPPORTED,
+                "unsupported codec", null).getMessage(),
+                "Cannot open clip.mp4: its video or sound is in a format the player does not support.");
     }
 
     @Test

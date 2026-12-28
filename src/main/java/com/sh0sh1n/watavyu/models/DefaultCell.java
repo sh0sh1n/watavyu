@@ -37,6 +37,9 @@ public class DefaultCell implements Cell {
     /** What the player last found of the clip's file; not saved. */
     private ClipFile clipFile = ClipFile.FOUND;
 
+    /** How much of the clip's file is converted, while it is. */
+    private int convertedPercent;
+
     /**
      * An annotation column's cell, with an empty value for each of its codes.
      *
@@ -158,6 +161,25 @@ public class DefaultCell implements Cell {
     @Override
     public ClipFile getClipFile() {
         return clipFile;
+    }
+
+    @Override
+    public int getConvertedPercent() {
+        return convertedPercent;
+    }
+
+    @Override
+    public void setConverting(final int percent) {
+        if (clip == null) {
+            throw new IllegalStateException("An annotation cell has no clip");
+        }
+        if (clipFile != ClipFile.CONVERTING || percent != convertedPercent) {
+            clipFile = ClipFile.CONVERTING;
+            convertedPercent = percent;
+            for (CellListener cl : listeners) {
+                cl.contentChanged();
+            }
+        }
     }
 
     @Override

@@ -1,5 +1,7 @@
 package com.sh0sh1n.watavyu.playback.javafx;
 
+import com.sh0sh1n.watavyu.conversion.ConversionCache;
+import com.sh0sh1n.watavyu.conversion.MediaConverter;
 import com.sh0sh1n.watavyu.models.Identifier;
 import com.sh0sh1n.watavyu.playback.StreamViewer;
 import com.sh0sh1n.watavyu.util.ClockTimer;
@@ -17,8 +19,8 @@ import java.util.List;
 
 import static org.mockito.Mockito.mock;
 import static org.testng.Assert.assertEquals;
+import static org.testng.Assert.assertFalse;
 import static org.testng.Assert.assertTrue;
-import static org.testng.Assert.expectThrows;
 
 /**
  * Which containers and codecs show their picture in the real player ({@link VideoCodecs}). Needs what
@@ -82,6 +84,11 @@ public class VideoCodecIntegrationTest {
         assertEquals(Mp4FrameTable.readVideoCodec(file), code);
         assertTrue(VideoCodecs.isShown(code));
 
+        assertTrue(JavaFxVideoPlugin.playsDirectly(file));
+        assertShowsFrames(file);
+    }
+
+    private static void assertShowsFrames(final File file) throws Exception {
         FxPlaybackEngine engine = FxPlaybackEngine.open(file, 30);
         try {
             FrameIndex frames = Mp4FrameTable.read(file);
@@ -91,7 +98,7 @@ public class VideoCodecIntegrationTest {
                 long start = System.nanoTime();
                 playback.seek(frames.reportedMillis(frame));
                 assertTrue(probe.awaitFrame(frame, start, SEEK_TIMEOUT_MILLIS) >= 0,
-                        name + " shows " + probe.read() + ", not frame " + frame);
+                        file.getName() + " shows " + probe.read() + ", not frame " + frame);
             }
         } finally {
             dispose(engine);
@@ -101,7 +108,7 @@ public class VideoCodecIntegrationTest {
     @DataProvider
     public Object[][] notShown() {
         return new Object[][]{
-            {"AV1", "av1.mp4", new String[]{"-c:v", "libsvtav1", "-preset", "10"}},
+            {"AV1", "av1.mp4", new String[]{"-c:v", "libsvtav1", "-preset", "8", "-crf", "15"}},
             {"VP9", "vp9.mp4", new String[]{"-c:v", "libvpx-vp9", "-deadline", "realtime", "-cpu-used", "8"}},
             {"avc3", "avc3.mp4", new String[]{"-c", "copy", "-tag:v", "avc3"}},
             {"hev1", "hev1.mp4", new String[]{"-c:v", "hevc_videotoolbox", "-q:v", "65", "-tag:v", "hev1"}},
@@ -141,7 +148,7 @@ public class VideoCodecIntegrationTest {
         assertEquals(Mp4FrameTable.readQuarterTurns(stored), 0);
         assertEquals(Mp4FrameTable.readQuarterTurns(turned), 1);
 
-        StreamViewer viewer = JavaFxVideoPlugin.open(Identifier.generateIdentifier(), turned, null,
+        StreamViewer viewer = JavaFxVideoPlugin.open(Identifier.generateIdentifier(), turned, turned, null,
                 mock(ClockTimer.class), false);
         assertEquals(viewer.getVideoSize(), new Dimension(720, 1280));
         JavaFxToolkit.onEdtAndWait(() -> {
@@ -183,22 +190,23 @@ public class VideoCodecIntegrationTest {
     }
 
 
+    /** A codec that would show nothing plays from its converted copy, frame for frame. */
     @Test(dataProvider = "notShown")
-    public void refusesACodecThatWouldShowNoPicture(final String codec, final String name, final String[] options)
+    public void theConvertedCopyShowsTheExactFrame(final String codec, final String name, final String[] options)
             throws Exception {
         File file = encoded(name, options);
+        assertFalse(JavaFxVideoPlugin.playsDirectly(file), codec);
 
-        MediaOpenException error = expectThrows(MediaOpenException.class, () -> JavaFxVideoPlugin.open(
-                Identifier.generateIdentifier(), file, null, mock(ClockTimer.class), false));
+        File copy = new MediaConverter(ConversionCache.ofUser()).playableCopy(file, percent -> { });
 
-        assertTrue(error.getMessage().contains("cannot show (") && error.getMessage().contains(codec),
-                error.getMessage());
+        assertTrue(JavaFxVideoPlugin.playsDirectly(copy));
+        assertShowsFrames(copy);
     }
 
     @Test
     public void aMovOpensInAVideoWindow() throws Exception {
         File file = encoded("h264.mov", "-c", "copy");
-        StreamViewer viewer = JavaFxVideoPlugin.open(Identifier.generateIdentifier(), file, null,
+        StreamViewer viewer = JavaFxVideoPlugin.open(Identifier.generateIdentifier(), file, file, null,
                 mock(ClockTimer.class), false);
         try {
             assertEquals(viewer.getDuration(), 3_000L);

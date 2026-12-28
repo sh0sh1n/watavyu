@@ -632,44 +632,43 @@ val distCheck = tasks.register("distCheck") {
         val launcherOptions = File(app, "Contents/app/$appName.cfg").readText()
         expect(launcherOptions.contains("-Dwatavyu.bundleId=$bundleId"), "the app is not told its bundle identifier")
 
-        // Launched with a project holding a video, it loads only libraries from inside itself, and plays the video.
+        // Launched with a project holding a video and one the player cannot play, which its ffmpeg has to convert, it
+        // loads only libraries from inside itself and opens both.
         val dir = work.get().asFile
         dir.deleteRecursively()
         dir.mkdirs()
-        video.copyTo(File(dir, video.name))
+        val videos = listOf(video, unplayable)
+        videos.forEach { it.copyTo(File(dir, it.name)) }
         val project = File(dir, "check.watavyu.json")
         project.writeText("""{"format": "watavyu", "version": 1, "columns": [{"name": "media_1", "type": "media",
             |"settings": {"hidden": false, "locked": false}, "cells": [{"onset": "00:00:00:000",
-            |"settings": {"volume": 0.0}, "source": {"file": "${video.name}"}}]}]}""".trimMargin())
+            |"settings": {"volume": 0.0}, "source": {"file": "${video.name}"}}, {"onset": "00:00:10:000",
+            |"settings": {"volume": 0.0}, "source": {"file": "${unplayable.name}"}}]}]}""".trimMargin())
 
-        // The app's own ffmpeg, signed as it now is, loads its libraries and converts a video the player cannot play.
+        // The app is told where its own ffmpeg is, and carries its licence.
         expect("-D$ffmpegProperty=\$APPDIR/ffmpeg" in launcherOptions, "the app is not told where its ffmpeg is")
         val ffmpeg = File(app, "Contents/app/ffmpeg")
         expect(File(ffmpeg, "LICENSE.txt").isFile, "FFmpeg's licence is not in the app")
-        val converted = File(dir, "converted.mp4")
-        output(dist.exec, "$ffmpeg/ffmpeg", "-v", "error", "-i", unplayable.path, "-c:v", "hevc_videotoolbox",
-            "-tag:v", "hvc1", converted.path)
-        val codec = output(dist.exec, "$ffmpeg/ffprobe", "-v", "error", "-show_entries", "stream=codec_name,nb_frames",
-            "-of", "csv=p=0", converted.path).trim()
-        expect(codec == "hevc,10", "ffmpeg made \"$codec\", not 10 frames of HEVC")
 
         val process = ProcessBuilder(File(app, "Contents/MacOS/$appName").absolutePath, project.absolutePath)
             .redirectErrorStream(true).redirectOutput(File(dir, "out.txt")).apply {
                 // Settings and the log stay here, never in the user's.
                 environment()["JAVA_TOOL_OPTIONS"] =
-                    "-Dwatavyu.settingsDir=${dir.resolve("settings")} -Dwatavyu.logDir=${dir.resolve("logs")}"
+                    "-Dwatavyu.settingsDir=${dir.resolve("settings")} -Dwatavyu.logDir=${dir.resolve("logs")} " +
+                    "-Dwatavyu.cacheDir=${dir.resolve("cache")}"
             }.start()
         val logFile = dir.resolve("logs/watavyu.log")
-        val opened = listOf(File(dir, video.name).canonicalPath, File(dir, video.name).absolutePath)
-            .map { "Opened $it" }
-        fun videoOpened() = logFile.isFile && logFile.readText().let { log -> opened.any { log.contains(it) } }
+        fun videosOpened() = logFile.isFile && logFile.readText().let { log ->
+            videos.map { File(dir, it.name) }
+                .all { "Opened ${it.canonicalPath}" in log || "Opened ${it.absolutePath}" in log }
+        }
         try {
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(60)
-            while (process.isAlive && System.nanoTime() < deadline && !videoOpened()) {
+            while (process.isAlive && System.nanoTime() < deadline && !videosOpened()) {
                 Thread.sleep(500)
             }
             expect(process.isAlive, "the app quit; see ${dir.resolve("out.txt")}")
-            expect(videoOpened(), "the video did not open; see $logFile")
+            expect(videosOpened(), "the videos did not both open; see $logFile")
             val lsof = ProcessBuilder("lsof", "-p", process.pid().toString(), "-Fn").start()
             val loaded = lsof.inputStream.bufferedReader().readLines().filter { it.startsWith("n") }
                 .map { it.substring(1) }.filter { it.endsWith(".dylib") }

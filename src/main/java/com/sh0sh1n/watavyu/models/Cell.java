@@ -180,7 +180,9 @@ public interface Cell {
         /** Not there */
         MISSING,
         /** There, but it could not be opened */
-        FAILED
+        FAILED,
+        /** There, and being converted to a copy the player can play ({@link #getConvertedPercent}) */
+        CONVERTING
     }
 
     /**
@@ -196,4 +198,16 @@ public interface Cell {
      * @throws IllegalStateException if this is an annotation column's cell
      */
     void setClipFile(ClipFile found);
+
+    /** Returns how much of this cell's media file is converted, from 0 to 100, while it is converting. */
+    int getConvertedPercent();
+
+    /**
+     * Records that this cell's media file is being converted and how much of it is done, and tells the cell's
+     * listeners. It lasts until {@link #setClipFile}.
+     *
+     * @param percent from 0 to 100
+     * @throws IllegalStateException if this is an annotation column's cell
+     */
+    void setConverting(int percent);
 }

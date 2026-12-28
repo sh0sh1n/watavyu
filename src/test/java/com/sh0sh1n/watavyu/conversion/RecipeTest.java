@@ -13,7 +13,7 @@ import static org.testng.Assert.assertTrue;
 public class RecipeTest {
 
     private static MediaInfo video(final String container, final String codec, final String pixelFormat) {
-        return new MediaInfo(container, 60_000, new MediaInfo.Video(0, codec, pixelFormat, 1920, 1080, 30), null);
+        return new MediaInfo(container, 60_000, new MediaInfo.Video(0, codec, pixelFormat, 1920, 1080, 30), List.of());
     }
 
     @Test
@@ -48,8 +48,16 @@ public class RecipeTest {
              "format": {"format_name": "flac", "duration": "12.5"}}""");
 
         assertNull(info.video());
-        assertEquals(info.audio(), new MediaInfo.Audio(1, "flac"), "the first sound");
+        assertEquals(info.audio(), List.of(new MediaInfo.Audio(1, "flac"), new MediaInfo.Audio(2, "aac")), "every track");
         assertEquals(info.durationMillis(), 12_500);
+    }
+
+    @Test
+    public void soundInAnUnknownCodecIsPassedOver() throws Exception {
+        MediaInfo info = MediaInfo.parse("""
+            {"streams": [{"index": 0, "codec_type": "audio"},
+              {"index": 1, "codec_type": "audio", "codec_name": "pcm_s16le"}], "format": {}}""");
+        assertEquals(info.audio(), List.of(new MediaInfo.Audio(1, "pcm_s16le")));
     }
 
     @Test

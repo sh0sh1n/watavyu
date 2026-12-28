@@ -117,4 +117,25 @@ public class FrameIndexTest {
         expectThrows(IllegalArgumentException.class, () -> FrameIndex.measured(new double[]{0, 40}, 40));
         expectThrows(IllegalArgumentException.class, () -> FrameIndex.measured(new double[0], 40));
     }
+
+    /** MKV rounds frame times to milliseconds, so most frames of 30 fps seem to last 33 ms, which is 30.3 fps. */
+    @Test
+    public void aRateIsReadThroughTimesRoundedToMilliseconds() {
+        for (double rate : new double[]{24000 / 1001.0, 25, 30000 / 1001.0, 30, 60}) {
+            double[] starts = new double[600];
+            for (int i = 0; i < starts.length; i++) {
+                starts[i] = Math.rint(i * 1000 / rate);
+            }
+            assertEquals(FrameIndex.measured(starts, Math.rint(600 * 1000 / rate)).framesPerSecond(), rate, 1e-9);
+        }
+    }
+
+    @Test
+    public void anUnusualConstantRateIsKept() {
+        double[] starts = new double[600];
+        for (int i = 0; i < starts.length; i++) {
+            starts[i] = i * 80;
+        }
+        assertEquals(FrameIndex.measured(starts, 48_000).framesPerSecond(), 12.5, 1e-9);
+    }
 }

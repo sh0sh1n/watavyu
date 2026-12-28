@@ -23,6 +23,10 @@ import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 import com.sh0sh1n.watavyu.models.Cell;
 import com.sh0sh1n.watavyu.models.Identifier;
+import com.sh0sh1n.watavyu.conversion.ConversionCache;
+import com.sh0sh1n.watavyu.conversion.ConversionListener;
+import com.sh0sh1n.watavyu.conversion.MediaConverter;
+import com.sh0sh1n.watavyu.playback.MediaOpening;
 import com.sh0sh1n.watavyu.playback.StreamViewer;
 import com.sh0sh1n.watavyu.playback.javafx.JavaFxVideoPlugin;
 import com.sh0sh1n.watavyu.util.*;
@@ -33,6 +37,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.io.File;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -229,33 +234,35 @@ public final class VideoController implements ClockListener {
     }
 
     /**
-     * Opens a stream on a background thread, because the player blocks while its media
-     * loads, then adds the track on the Swing EDT. A file that fails to open adds no track
-     * and shows the player's error message.
+     * Opens a stream on a background thread, because the player blocks while its media loads, then adds the track on
+     * the Swing EDT. Media the player cannot play as it is, is converted first and plays from the copy. A file that
+     * fails to open adds no track and shows an error message.
      *
      * @param id Identifier for the new stream.
      * @param file File to open.
      * @param beforeAdd Runs on the EDT before the track is added, e.g. to load saved settings.
      * @param afterAdd Runs on the EDT after the track is added.
+     * @param failed Runs on the EDT if the file does not open, after the error message.
+     * @param conversion Told on the EDT how the conversion goes, if there is one.
+     * @return cancels the conversion; the file then neither opens nor fails. Once it is past that, it opens all
+     *     the same.
      */
-    public void openStream(final Identifier id, final File file,
-                           final Consumer<StreamViewer> beforeAdd, final Consumer<StreamViewer> afterAdd) {
-        openStream(id, file, beforeAdd, afterAdd, () -> { });
-    }
-
-    /**
-     * Opens a stream as {@link #openStream(Identifier, File, Consumer, Consumer)} does.
-     *
-     * @param failed Runs on the EDT if the file does not open, after the player's error message.
-     */
-    public void openStream(final Identifier id, final File file, final Consumer<StreamViewer> beforeAdd,
-                           final Consumer<StreamViewer> afterAdd, final Runnable failed) {
+    public Runnable openStream(final Identifier id, final File file, final Consumer<StreamViewer> beforeAdd,
+                               final Consumer<StreamViewer> afterAdd, final Runnable failed,
+                               final ConversionListener conversion) {
+        MediaOpening opening = new MediaOpening(new MediaConverter(ConversionCache.ofUser()));
         Thread opener = new Thread(() -> {
             final StreamViewer streamViewer;
             try {
                 logger.debug("Open video " + file);
-                streamViewer = JavaFxVideoPlugin.open(id, file, owner, clockTimer, false);
+                streamViewer = opening.open(file,
+                    playable -> JavaFxVideoPlugin.open(id, file, playable, owner, clockTimer, false),
+                    onEdt(conversion));
             } catch (Throwable t) {
+                if (opening.isCancelled()) {
+                    logger.info("Cancelled opening " + file);
+                    return;
+                }
                 logger.error("Unable to open " + file, t);
                 SwingUtilities.invokeLater(() -> streamFailed(t, file, failed));
                 return;
@@ -264,6 +271,26 @@ public final class VideoController implements ClockListener {
         }, "open-video-" + file.getName());
         opener.setDaemon(true);
         opener.start();
+        return opening::cancel;
+    }
+
+    /** Returns a listener that passes on what it is told on the EDT, and a percentage once. */
+    private static ConversionListener onEdt(final ConversionListener listener) {
+        return new ConversionListener() {
+            private final AtomicInteger last = new AtomicInteger(-1);
+
+            @Override
+            public void inspected(final long durationMillis) {
+                SwingUtilities.invokeLater(() -> listener.inspected(durationMillis));
+            }
+
+            @Override
+            public void progressed(final int percent) {
+                if (last.getAndSet(percent) != percent) {
+                    SwingUtilities.invokeLater(() -> listener.progressed(percent));
+                }
+            }
+        };
     }
 
     /** Adds a stream that has opened, on the EDT; once this controller is closed, closes it instead. */

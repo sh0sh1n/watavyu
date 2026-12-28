@@ -93,8 +93,23 @@ public final class FrameIndex {
         return lastFrameEnd;
     }
 
-    /** Returns the nominal frame rate: the inverse of the median frame duration. */
+    /**
+     * Returns the nominal frame rate. Of a constant rate it is the average, as each frame's time may be rounded to a
+     * millisecond (MKV and WebM store no finer), taken as the whole or NTSC rate (30 or 29.97) it is within that
+     * rounding of. Otherwise it is the inverse of the median frame duration.
+     */
     public double framesPerSecond() {
+        // The edge frames isConstantRate leaves out.
+        int from = frameStarts.length > EDGE_FRAMES ? 1 : 0;
+        int to = frameStarts.length > EDGE_FRAMES ? frameStarts.length - 2 : frameStarts.length - 1;
+        if (to > from && isConstantRate()) {
+            double span = frameStarts[to] - frameStarts[from];
+            double average = (to - from) * 1000.0 / span;
+            double whole = Math.rint(average);
+            double ntsc = whole * 1000 / 1001;
+            double usual = Math.abs(average - whole) <= Math.abs(average - ntsc) ? whole : ntsc;
+            return Math.abs(average - usual) <= average * CONSTANT_RATE_TOLERANCE_MILLIS / span ? usual : average;
+        }
         double[] durations = new double[frameStarts.length];
         for (int i = 0; i < durations.length; i++) {
             durations[i] = frameDurationMillis(i);

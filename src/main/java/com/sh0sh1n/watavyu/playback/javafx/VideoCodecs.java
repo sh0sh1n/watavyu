@@ -14,7 +14,7 @@
  */
 package com.sh0sh1n.watavyu.playback.javafx;
 
-import java.util.Map;
+import java.util.Set;
 
 /**
  * The video codecs OpenJFX opens without an error and then shows no picture for, by the four-character code an MP4 or
@@ -22,28 +22,14 @@ import java.util.Map;
  */
 final class VideoCodecs {
 
-    /** Codes that show nothing, with the names people know them by ({@code VideoCodecIntegrationTest}). */
-    private static final Map<String, String> NOT_SHOWN = Map.of(
-            "av01", "AV1",
-            "vp09", "VP9",
-            "avc3", "H.264 tagged avc3",
-            "hev1", "HEVC tagged hev1",
-            "apco", "ProRes",
-            "apcs", "ProRes",
-            "apcn", "ProRes",
-            "apch", "ProRes",
-            "ap4h", "ProRes",
-            "ap4x", "ProRes");
+    /** AV1, VP9, H.264 tagged avc3, HEVC tagged hev1 and the kinds of ProRes ({@code VideoCodecIntegrationTest}). */
+    private static final Set<String> NOT_SHOWN = Set.of("av01", "vp09", "avc3", "hev1", "apco", "apcs", "apcn", "apch",
+            "ap4h", "ap4x");
 
     private VideoCodecs() {
     }
 
     static boolean isShown(final String code) {
-        return !NOT_SHOWN.containsKey(code);
-    }
-
-    /** Returns the codec's name, or its code if it is not one of those that show nothing. */
-    static String name(final String code) {
-        return NOT_SHOWN.getOrDefault(code, code.strip());
+        return !NOT_SHOWN.contains(code);
     }
 }

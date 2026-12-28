@@ -6,12 +6,13 @@ import java.util.Set;
 
 /**
  * How ffmpeg makes an MP4 the player shows from a media file. H.264 and HEVC the player can decode are copied as they
- * are, losing nothing; other video becomes HEVC, encoded by the Mac's video hardware. Every frame keeps its time.
+ * are, losing nothing; other video becomes HEVC, encoded by the Mac's video hardware. Every frame keeps its time, and
+ * every sound track is kept, to play together.
  */
 final class Recipe {
 
     /** Changes when the recipes do, so copies made by older ones are made again. */
-    static final int VERSION = 1;
+    static final int VERSION = 2;
 
     /** Containers that keep each frame's time, which copying needs. AVI, for one, does not. */
     private static final Set<String> TIMED_CONTAINERS = Set.of("matroska", "mov", "mpegts");
@@ -54,15 +55,16 @@ final class Recipe {
             } else {
                 options.addAll(encodeVideo(video));
             }
-            if (!copiesVideo(info) || video.codec().equals("hevc")) {
-                // The one of HEVC's two tags that the player shows.
-                options.addAll(List.of("-tag:v", "hvc1"));
-            }
+            // The one of each codec's two tags that the player shows.
+            options.addAll(List.of("-tag:v", copiesVideo(info) && video.codec().equals("h264") ? "avc1" : "hvc1"));
         }
-        if (info.audio() != null) {
-            options.addAll(List.of("-map", "0:" + info.audio().index()));
-            options.addAll(info.audio().codec().equals("aac") ? List.of("-c:a", "copy")
-                : List.of("-c:a", "aac", "-b:a", "192k"));
+        for (int i = 0; i < info.audio().size(); i++) {
+            MediaInfo.Audio track = info.audio().get(i);
+            options.addAll(List.of("-map", "0:" + track.index()));
+            options.addAll(track.codec().equals("aac") ? List.of("-c:a:" + i, "copy")
+                : List.of("-c:a:" + i, "aac", "-b:a:" + i, "192k"));
+            // An MP4's tracks are each on or off. The player mixes those that are on and leaves the others silent.
+            options.addAll(List.of("-disposition:a:" + i, "default"));
         }
         options.addAll(List.of("-movflags", "+faststart", "-f", "mp4"));
         return options;

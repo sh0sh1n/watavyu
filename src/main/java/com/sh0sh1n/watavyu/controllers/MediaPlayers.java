@@ -1,5 +1,6 @@
 package com.sh0sh1n.watavyu.controllers;
 
+import com.sh0sh1n.watavyu.conversion.ConversionListener;
 import com.sh0sh1n.watavyu.models.Identifier;
 import com.sh0sh1n.watavyu.models.Cell;
 import com.sh0sh1n.watavyu.models.Cell.ClipFile;
@@ -94,6 +95,12 @@ public final class MediaPlayers implements DataStoreListener, ClockTimer.ClockLi
 
     /** Clips whose players are opening, each with a token for the opening; a player whose token is gone is stale. */
     private final Map<Cell, Object> opening = new HashMap<>();
+
+    /** Whether this spreadsheet's windows show, for players that open later ({@link #setShowing}). */
+    private boolean windowsShow = true;
+
+    /** What cancels the opening of each clip in {@link #opening}, stopping its conversion. */
+    private final Map<Cell, Runnable> cancels = new HashMap<>();
 
     /** Each media column's window, once a clip in it has a player. */
     private final Map<Column, ColumnWindow> windows = new HashMap<>();
@@ -208,6 +215,7 @@ public final class MediaPlayers implements DataStoreListener, ClockTimer.ClockLi
      * @param showing whether the windows show
      */
     public void setShowing(final boolean showing) {
+        windowsShow = showing;
         players.forEach((clip, player) -> player.setViewerVisible(showing && !clip.getColumn().isHidden()));
     }
 
@@ -328,7 +336,7 @@ public final class MediaPlayers implements DataStoreListener, ClockTimer.ClockLi
         // Tried again, as when the clip comes back: it is marked only if this try fails too.
         clip.setClipFile(ClipFile.FOUND);
         Column column = clip.getColumn();
-        videoController.openStream(Identifier.generateIdentifier(), file, player -> {
+        Runnable cancel = videoController.openStream(Identifier.generateIdentifier(), file, player -> {
             player.setWindowListener(showing -> setWindowShowing(column, showing));
             player.setOffset(clip.getOnset());
             player.setVolumeLevel((float) clip.getClip().volume());
@@ -338,12 +346,13 @@ public final class MediaPlayers implements DataStoreListener, ClockTimer.ClockLi
                 videoController.shutdown(player.getIdentifier(), false);
                 return;
             }
-            opening.remove(clip);
+            opened(clip);
             if (!column.contains(clip) || !columnListeners.containsKey(column)) {
                 // The clip went while its player was opening.
                 videoController.shutdown(player.getIdentifier(), false);
                 return;
             }
+            clip.setClipFile(ClipFile.FOUND);
             players.put(clip, player);
             windows.computeIfAbsent(column, this::newWindow).addClip(clip, player.getVideoComponent());
             // Media without video has no size or frame rate.
@@ -352,19 +361,48 @@ public final class MediaPlayers implements DataStoreListener, ClockTimer.ClockLi
             clip.setClip(clip.getClip().withDetails(Math.max(0, player.getDuration()),
                 video ? exact(player.getFramesPerSecond()) : 0, video ? size.width : 0, video ? size.height : 0));
             refresh(column);
-            player.setViewerVisible(!column.isHidden());
+            // A conversion can take minutes, and the tab may have been left meanwhile.
+            player.setViewerVisible(windowsShow && !column.isHidden());
         }, () -> {
             if (!token.equals(opening.get(clip))) {
                 return;
             }
-            opening.remove(clip);
+            opened(clip);
             clip.setClipFile(ClipFile.FAILED);
+        }, new ConversionListener() {
+            @Override
+            public void inspected(final long durationMillis) {
+                // Its place on the timeline is known while it converts, so it can be coded around.
+                if (token.equals(opening.get(clip)) && clip.getClip().duration() == 0) {
+                    clip.setClip(clip.getClip().withDetails(durationMillis, 0, 0, 0));
+                }
+            }
+
+            @Override
+            public void progressed(final int percent) {
+                if (token.equals(opening.get(clip))) {
+                    clip.setConverting(percent);
+                }
+            }
         });
+        if (token.equals(opening.get(clip))) {
+            cancels.put(clip, cancel);
+        }
         return true;
+    }
+
+    /** A clip's file has opened or failed to: there is nothing left to cancel. */
+    private void opened(final Cell clip) {
+        opening.remove(clip);
+        cancels.remove(clip);
     }
 
     private void close(final Cell clip) {
         opening.remove(clip);
+        Runnable cancel = cancels.remove(clip);
+        if (cancel != null) {
+            cancel.run();
+        }
         StreamViewer player = players.remove(clip);
         if (player != null) {
             Column column = clip.getColumn();

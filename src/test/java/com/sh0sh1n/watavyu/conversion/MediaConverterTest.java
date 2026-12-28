@@ -17,6 +17,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
@@ -77,6 +78,8 @@ public class MediaConverterTest {
             {"late-vfr.webm", "hvc1", "320,240"},
             {"av1.mkv", "hvc1", "320,240"},
             {"deep.mkv", "hvc1", "320,240"},
+            {"av1.mp4", "hvc1", "320,240"},
+            {"fragmented.mp4", "avc1", "64,48"},
         };
     }
 
@@ -119,6 +122,19 @@ public class MediaConverterTest {
         }
     }
 
+    /** Such as a microphone each for a parent and a child. The player mixes the tracks that are on. */
+    @Test
+    public void everySoundTrackIsKeptAndOn() throws Exception {
+        File original = fixture("two-microphones.mkv");
+        assertEquals(ffprobe(original, "-select_streams", "a", "-show_entries",
+            "stream=codec_name:stream_disposition=default"), List.of("aac,1", "opus,0"), "the second is off");
+
+        File copy = converter.playableCopy(original, percent -> { });
+
+        assertEquals(ffprobe(copy, "-select_streams", "a", "-show_entries",
+            "stream=codec_name:stream_disposition=default"), List.of("aac,1", "aac,1"));
+    }
+
     @Test
     public void aCopyIsMadeOnceAndTheOriginalIsLeftAlone() throws Exception {
         File original = folder.resolve("a session: 1.avi").toFile();
@@ -150,6 +166,35 @@ public class MediaConverterTest {
         assertEquals(error.getMessage(),
             "Cannot open notes.avi: it is not a media file Watavyu can read, or it is damaged.");
         assertFalse(Files.exists(cacheFolder));
+    }
+
+    /** ffmpeg makes what it can of a file cut short, and calls it done. */
+    @Test
+    public void aCopyMissingPartOfTheRecordingIsRefused() throws Exception {
+        File cut = fixture("cut-short.mkv");
+
+        ConversionException error = expectThrows(ConversionException.class,
+            () -> converter.playableCopy(cut, percent -> { }));
+
+        assertTrue(error.getMessage().startsWith("Cannot open cut-short.mkv: only the first "), error.getMessage());
+        assertTrue(error.getMessage().contains(" of its 5 seconds could be read"), error.getMessage());
+    }
+
+    /** A browser's recording does not say how long it is; the clip still has its length and progress. */
+    @Test
+    public void mediaThatDoesNotSayItsLengthIsMeasured() throws Exception {
+        AtomicLong length = new AtomicLong();
+        converter.playableCopy(fixture("live.webm"), new ConversionListener() {
+            @Override
+            public void progressed(final int percent) {
+            }
+
+            @Override
+            public void inspected(final long durationMillis) {
+                length.set(durationMillis);
+            }
+        });
+        assertEquals(length.get(), 967, "the start of its last frame, of 30 at 30 fps");
     }
 
     @Test

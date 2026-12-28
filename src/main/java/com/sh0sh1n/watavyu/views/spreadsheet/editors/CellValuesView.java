@@ -157,7 +157,7 @@ public final class CellValuesView extends JTextArea implements FocusListener {
         List<EditorComponent> editors = new ArrayList<>();
         MediaClip clip = parentCell.getClip();
         if (clip != null) {
-            editors.add(new FixedText(this, clipLabel(clip, parentCell.getClipFile())));
+            editors.add(new FixedText(this, clipLabel(clip, parentCell.getClipFile(), parentCell.getConvertedPercent())));
             return editors;
         }
         int codes = parentCell.getColumn().getCodes().size();
@@ -183,7 +183,7 @@ public final class CellValuesView extends JTextArea implements FocusListener {
     public static String textOf(final Cell cell) {
         MediaClip clip = cell.getClip();
         if (clip != null) {
-            return clipLabel(clip, cell.getClipFile());
+            return clipLabel(clip, cell.getClipFile(), cell.getConvertedPercent());
         }
         List<String> codes = cell.getColumn().getCodes();
         StringJoiner text = new StringJoiner(", ", "(", ")");
@@ -197,13 +197,15 @@ public final class CellValuesView extends JTextArea implements FocusListener {
     /**
      * Names what a media cell plays: its file's name, its frame rate when the file has video and has said it, and
      * whether the player found the file missing, as {@code cam.mp4 · 29.97 fps (missing)}, or there but could not
-     * open it, as {@code cam.mp4 (could not open)}.
+     * open it, as {@code cam.mp4 (could not open)}, or how much of it is converted, as
+     * {@code cam.avi (converting 42%)}.
      *
-     * @param clip  a media cell's clip
-     * @param found what the player last found of its file
+     * @param clip    a media cell's clip
+     * @param found   what the player last found of its file
+     * @param percent how much of it is converted, while it is
      * @return the cell's text
      */
-    public static String clipLabel(final MediaClip clip, final ClipFile found) {
+    public static String clipLabel(final MediaClip clip, final ClipFile found, final int percent) {
         String label = clip.fileName();
         if (clip.frameRate() > 0) {
             label += " \u00b7 " + new BigDecimal(clip.frameRate()).setScale(3, RoundingMode.HALF_UP)
@@ -213,6 +215,7 @@ public final class CellValuesView extends JTextArea implements FocusListener {
             case FOUND -> label;
             case MISSING -> label + " (missing)";
             case FAILED -> label + " (could not open)";
+            case CONVERTING -> label + " (converting " + percent + "%)";
         };
     }
 
