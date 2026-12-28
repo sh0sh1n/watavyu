@@ -18,7 +18,7 @@ import java.awt.geom.Rectangle2D;
 import java.util.List;
 
 /**
- * A line glyph drawn in code, in place of an image file (AGENTS.md › Decisions, U5). Each is drawn with a 1.5 unit
+ * A line glyph drawn in code, in place of an image file (AGENTS.md › Decisions, 2026-10-29). Each is drawn with a 1.5 unit
  * stroke on an 18 unit square, scaled to the icon's size, in the colour of the component it is on: the accent while a
  * button is pressed, and the ordinal colour while it is disabled, so it follows the palette.
  *

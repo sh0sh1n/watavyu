@@ -11,7 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * How a cell looks, from where it stands against the needle and how it is selected. Time is shown without fills
- * (AGENTS.md › Decisions, U5): the cell in play is lifted a little and marked on its left edge with the accent, and
+ * (AGENTS.md › Decisions, 2026-10-29): the cell in play is lifted a little and marked on its left edge with the accent, and
  * the times and values of a cell the needle has passed fade toward the cell colour by the {@code pastCellDim}
  * setting. Selection frames a cell, and a cell that overlaps the next one has a warning line along its bottom.
  */
