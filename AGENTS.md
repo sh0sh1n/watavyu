@@ -27,7 +27,9 @@ The aim is a smaller app whose every feature was chosen on purpose, with a moder
   - The `gh-stack` skill covers the commands and their non-interactive forms. Open PRs ready for review (`gh stack submit --auto --open`), and land a finished stack in one step with `gh stack merge <stack number> --yes`, which squashes each PR onto `main` in order, rather than merging PRs one at a time.
   - Unrelated changes that edit the same lines, such as TODO.md's Measures, can be stacked too, so they do not conflict.
   - The repository accepts at most 10 branch and tag updates per push, and `gh stack` pushes every open branch of a stack in one push, so a stack holds at most 10 open PRs.
-- **"Operation not permitted" is usually the write block** (BUILDING.md › The Write Block), which keeps commands from changing files outside the repository and a few other folders. Do not work around it: ask the owner to run the command, or to add the folder.
+- **When the write block refuses a write, stop and report it** (BUILDING.md › The Write Block). Commands can change files only in the repository and a few other folders; elsewhere they fail, usually with "Operation not permitted", though some tools hide the error or report success without having written.
+  - Do not retry, look for another route (the file-editing tools included) or edit the block, unless the owner asked for that change.
+  - Finish whatever does not depend on the write, then stop and give the owner the command, the path refused and the folder that would need adding. This holds when nobody is there to answer: an unfinished task with a clear report is the right result.
 - **Playback tests need an awake display**: run `caffeinate -u -d ./gradlew integrationTest`; JavaFX receives no video frames while the display sleeps, and `-u` wakes a display that is already asleep. The window tests also need the screen unlocked, as a locked screen keeps every window from the focus.
 
 ## Decisions
