@@ -31,6 +31,8 @@ Updated 2026-11-08. Re-measure with the commands in [BUILDING.md › Analysis Re
 
 **B26. Playing from past the end of the media jumps back to it.** ready (owner: decide), *from reading*. With stop at end of media on (`stopAtEndOfMedia`), pressing play with the needle past the end of the last clip, as after jumping to an annotation there, pauses at the next tick and moves the needle back to the end of the media (`ClockTimer.pauseAtEnd`), so nothing between the end of the media and the end of the timeline can be played. The edge of the timeline lets playback that starts there and heads away carry on (B7); whether playback past the end of the media should do the same, playing on to the timeline's end, is the owner's call.
 
+**B27. The first playback test can start before the picture shows.** ready, *verified* once. On 2027-01-01, in the first run after a full build, `PlaybackIntegrationTest.open` failed "The first frame shows after opening" and skipped the class's other tests; the 8 full runs after it passed, 4 of them straight after a full build. `FrameProbe.settledFrame(200)` takes a picture still white after 200 ms as settled, so a slow first frame fails the test; waiting for a first frame before timing would fix that.
+
 ## Features
 
 **F18. Media formats left to check by hand.** ready, high priority (owner). Watavyu converts what its player cannot play (BUILDING.md › Conversion), tested on small made files. Try real recordings: a phone's, for HDR colour and which way up it is; an interlaced camcorder's; DivX or Xvid, whose frames come one late if it has B-frames; and sound in each, as tests check only its codec.
