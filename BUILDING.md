@@ -32,6 +32,17 @@ The Gradle Wrapper downloads Gradle 9.8.1 on its first invocation and reuses it 
 
 Optional: `brew install ffmpeg` provides `ffmpeg`/`ffprobe` for generating playback test fixtures and running the playback integration tests. The application carries its own (see [The Bundled ffmpeg](#the-bundled-ffmpeg)).
 
+## The Write Block
+
+On the owner's Mac, every shell command Claude Code runs for Watavyu can read anything but change files only in a short list of folders; macOS refuses other writes with "Operation not permitted". It is there because a build once deleted the apps in `/Applications` (see [Distribution](#distribution)), and it stops accidents like that whichever tool makes them. It is not a defence against a malicious program: reading, the network, the keychain and apps already running are not limited.
+
+- **How it works.** `CLAUDE_CODE_SHELL_PREFIX`, in the repository's `.claude/settings.local.json` (not in git), names `~/.config/watavyu-write-block/run`, a short script that runs each command under macOS's own `sandbox-exec`. It covers sessions in VS Code, the terminal and worktrees, and whatever their commands start, such as Gradle and the app. Claude Code's own file-editing tools do not go through it. Both files are outside what a command can change.
+- **What can be changed:** this repository, `~/.claude` (not its `settings.json`), `~/.gradle-agents`, `~/.openjfx`, `~/.npm`, the GitHub CLI's caches, the app's own settings, cache and log folders, and the temporary folders.
+- **Gradle.** Commands in the block use `~/.gradle-agents` in place of `~/.gradle`, so a build never runs in a Gradle daemon started outside it. That folder has no `signingIdentity`, so agents' disk images are signed ad hoc.
+- **Run in your own terminal instead:** `make release`, `brew install`, `asdf install`, and anything else that writes elsewhere.
+- **If a tool is refused and should not be**, add its folder to the list in the script. Claude Code's own sandbox (`/sandbox`) is no substitute: it blocks the GPU, without which JavaFX does not start.
+- **To check it is on**, ask Claude to run `touch ~/write-block-probe`, which should fail. Delete the setting and restart the session to turn it off.
+
 ## Common Commands
 
 ```sh
@@ -320,7 +331,7 @@ One-time setup on the Mac that makes releases, by the account holder of sh0sh1n 
 Publishing a beta, from a clean `main` whose `version` in `build.gradle.kts` is the release's (no `-SNAPSHOT`), with `CITATION.cff`'s `version` and `date-released` to match:
 
 1. Tag it: `git tag -m "Watavyu <version> (beta)" v<version> && git push origin v<version>`. A tag needs a message, as git is set to sign tags.
-2. `make release`, with the display awake and the screen unlocked, as `distCheck` shows a window.
+2. `make release`, outside [the write block](#the-write-block), with the display awake and the screen unlocked, as `distCheck` shows a window.
 3. `gh release create v<version> build/dist/Watavyu-<version>.dmg --prerelease --verify-tag --title "Watavyu <version> (beta)"`. GitHub attaches the tagged source, as the GPL asks. For FFmpeg, as the LGPL asks, run `third_party/ffmpeg/build.sh build/ffmpeg-sources`, check that it leaves `git status` clean, and attach the archives it keeps: `gh release upload v<version> build/ffmpeg-sources/*.tar.xz`.
 4. Set `version` to the next `-SNAPSHOT`, so builds after the release do not carry its number.
 
